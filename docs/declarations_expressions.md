@@ -98,7 +98,7 @@ Other members' rules connect to this section through these non-terminals. Keep t
 | Non-terminal | Contract | Used by |
 |---|---|---|
 | `program` | Start symbol: `program : %empty \| program top_item` | — |
-| `top_item` | `statement \| function_decl \| class_decl` | Members 1, 3, 4 provide these |
+| `top_item` | `var_decl SEMICOLON \| statement \| function_decl \| class_decl` | Members 1, 3, 4 provide these |
 | `type` | Built-in types **plus `IDENTIFIER`** (class names) | function return/parameter types, class fields |
 | `var_decl` | Declaration **without** the trailing `;` | Member 3: `declaration_list` (declarations at the start of a block), `top_item : var_decl SEMICOLON` (global declarations) and the `for` initializer |
 | `assignment` | Assignment / `++` / `--` **without** the trailing `;` | Member 3: `statement : assignment SEMICOLON` and the `for` update |
