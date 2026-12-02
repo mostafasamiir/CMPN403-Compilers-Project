@@ -56,6 +56,12 @@ void yyerror(const char *message);
 %right NOT UMINUS
 %left INCREMENT DECREMENT DOT
 
+/* Dangling else (owner: Member 3). ELSE is listed after LOWER_THAN_ELSE,
+ * so it has higher precedence: yacc shifts the ELSE, and every else goes
+ * with the NEAREST if. */
+%nonassoc LOWER_THAN_ELSE
+%nonassoc ELSE
+
 %start program
 
 %%
@@ -244,6 +250,7 @@ statement
     | call SEMICOLON
     | method_call SEMICOLON
     | block
+    | if_stmt
     ;
 
 /* ---------------------------------------------------------------------
@@ -260,6 +267,18 @@ statement_list
  * ------------------------------------------------------------------- */
 block
     : LBRACE statement_list RBRACE
+    ;
+
+/* ---------------------------------------------------------------------
+ * if_stmt : if-then, and if-then-else.
+ *   if (x > 0) then { y = 1; }
+ *   if (x > 0) then { y = 1; } else { y = 2; }
+ * %prec LOWER_THAN_ELSE fixes the dangling-else conflict (see the
+ * %nonassoc lines at the top of the file).
+ * ------------------------------------------------------------------- */
+if_stmt
+    : IF LPAREN expression RPAREN THEN statement %prec LOWER_THAN_ELSE
+    | IF LPAREN expression RPAREN THEN statement ELSE statement
     ;
 
 /* Member 4 owns: functions, classes, objects, and member access. */
