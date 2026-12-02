@@ -6,7 +6,7 @@ This document records the syntax the Phase I lexer/parser are intended to accept
 
 - Identifiers start with a letter or `_`; subsequent characters may also include digits.
 - Statements end with `;`. Blocks use `{` and `}`.
-- A block may begin with declarations, followed by statements; nested blocks are allowed.
+- A block begins with its declarations, followed by statements; a declaration after a statement in the same block is a syntax error. Nested blocks are allowed. At the top level, declarations and statements may be mixed (global variables).
 - Keywords and identifiers are case-sensitive.
 - Comments use `//` to end the line or `/* ... */` across lines.
 - Types are `int`, `float`, `char`, `string`, and `bool`.
@@ -33,13 +33,16 @@ switch (count) {
 function int add(int left, int right) {
     return left + right;
 }
+function reset() { count = 0; }      // no return type: returns nothing
 int total = add(2, 3);
 
 class Counter {
     int value;
+    Counter(int start) { value = start; }   // constructor (bonus)
     function int get() { return this.value; }
 }
 Counter item = new Counter();
+Counter other = new Counter(5);
 item.value = 4;
 item.get();
 ```

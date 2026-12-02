@@ -100,6 +100,10 @@ STRING      \"([^\\"\n]|{ESCAPE})*\"
 {INTEGER}       { yylval.integer = strtol(yytext, NULL, 10); return INTEGER_LITERAL; }
 {CHARACTER}     { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return CHARACTER_LITERAL; }
 {STRING}        { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return STRING_LITERAL; }
+\"([^\\"\n]|{ESCAPE})*  {
+                    fprintf(stderr, "line %d: unterminated string\n", yylineno);
+                    return INVALID;
+                }
 {IDENTIFIER}    { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return IDENTIFIER; }
 
 "//"[^\n]*     ;
