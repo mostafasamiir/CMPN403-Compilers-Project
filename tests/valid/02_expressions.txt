@@ -1,0 +1,39 @@
+// ==========================================================
+// Test:     02_expressions  (Member 2)
+// Expect:   parses successfully (exit code 0)
+// Covers:   arithmetic, relational and logical operators,
+//           precedence and associativity, unary - and !,
+//           parentheses, every literal kind, and calls / member
+//           access / object creation used inside expressions
+// ==========================================================
+
+r = 2 + 3 * 4;
+r = (2 + 3) * 4;
+r = a - b - c;          // left associative: (a - b) - c
+r = a / b % c;
+
+// Unary minus binds tighter than *
+r = -a * b;
+r = -(a + b);
+r = - - a;
+
+// Relational, equality and logical
+flag = a < b;
+flag = a <= b && b >= c;
+flag = a == b || a != c;
+flag = !(a < 3) && c || d;
+flag = !done;
+
+// Literals of every kind
+s = "hello\tworld";
+ch = '\n';
+f = 1.;
+t = true;
+
+// Calls, member access and objects inside expressions
+r = add(1, 2) * 3;
+r = max(a, b) + obj.value;
+r = obj.size() - 1;
+r = counter.get(a + 1, b);
+r = a.b.c;
+o = new Counter(5);

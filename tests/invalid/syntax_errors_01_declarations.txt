@@ -1,0 +1,10 @@
+// ==========================================================
+// Test:     syntax_errors_01_declarations  (Member 2)
+// Expect:   "line 10: syntax error" (exit code 1)
+// Error:    a constant must be given a value when declared
+// Note:     one error per file; the parser stops at the first
+//           error until error recovery is added in Phase II
+// ==========================================================
+
+int ok = 1;          // valid line before the error
+const int LIMIT;
