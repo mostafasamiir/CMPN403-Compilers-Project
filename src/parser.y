@@ -234,6 +234,33 @@ primary
 /* Owner: Amira El Wakeel                                                */
 /* Tests: tests/valid/04-07, tests/invalid/syntax_errors_03              */
 /* ===================================================================== */
+/* ---------------------------------------------------------------------
+ * statement : one statement of the language.
+ *   int x = 5;      x = x + 1;      f(1);      obj.m();      { ... }
+ * ------------------------------------------------------------------- */
+statement
+    : var_decl SEMICOLON
+    | assignment SEMICOLON
+    | call SEMICOLON
+    | method_call SEMICOLON
+    | block
+    ;
+
+/* ---------------------------------------------------------------------
+ * statement_list : zero or more statements, one after another.
+ * ------------------------------------------------------------------- */
+statement_list
+    : %empty
+    | statement_list statement
+    ;
+
+/* ---------------------------------------------------------------------
+ * block : statements inside { }. Blocks can be nested, and each block
+ * is a new scope:   { int x = 1; { int y = 2; } }
+ * ------------------------------------------------------------------- */
+block
+    : LBRACE statement_list RBRACE
+    ;
 
 /* Member 4 owns: functions, classes, objects, and member access. */
 
@@ -244,12 +271,6 @@ primary
 /* stub below. Bison merges repeated rules, so a forgotten stub shows    */
 /* up as reduce/reduce conflicts.                                        */
 /* ===================================================================== */
-statement                                       /* stub: Member 3 */
-    : var_decl SEMICOLON
-    | assignment SEMICOLON
-    | call SEMICOLON
-    | method_call SEMICOLON
-    ;
 
 function_decl                                   /* stub: Member 1 */
     : FUNCTION type IDENTIFIER LPAREN RPAREN LBRACE RBRACE
