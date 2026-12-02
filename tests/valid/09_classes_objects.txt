@@ -1,0 +1,96 @@
+// ==========================================================
+// Test:     09_classes_objects  (Member 4)
+// Expect:   parses successfully (exit code 0)
+// Covers:   class declarations, attributes (plain, several per
+//           line, initialized, const, class-typed), methods,
+//           constructors, empty class, object declaration and
+//           instantiation with new, attribute read and write
+//           with the dot operator, this, method calls, chained
+//           access, objects passed to functions
+// ==========================================================
+
+// a class with attributes, a constructor and methods
+class Counter {
+    int value;
+    int step = 1;
+    const int MAX = 100;
+
+    Counter(int start) {
+        value = start;
+    }
+
+    function int get() {
+        return this.value;
+    }
+
+    function increment() {
+        this.value += this.step;
+        if (this.value > this.MAX) then {
+            this.reset();
+        }
+    }
+
+    function reset() {
+        this.value = 0;
+    }
+}
+
+// several attributes per line, two constructors, a class-typed attribute
+class Point {
+    float x, y = 0.0;
+    Point next;
+
+    Point() { }
+
+    Point(float px, float py) {
+        this.x = px;
+        this.y = py;
+    }
+
+    function float distanceSquared(Point other) {
+        float dx = this.x - other.x;
+        float dy = this.y - other.y;
+        return dx * dx + dy * dy;
+    }
+}
+
+// an empty class
+class Empty { }
+
+// object declaration, with and without instantiation
+Counter counter = new Counter(5);
+Counter other;
+other = new Counter(0);
+Point origin = new Point();
+Point p = new Point(3.0, 4.0);
+Empty e = new Empty();
+
+// reading attributes
+int current = counter.value;
+float sum = p.x + p.y * 2;
+
+// modifying attributes
+counter.value = 10;
+counter.step *= 2;
+counter.value++;
+p.next = new Point(1.0, 1.0);
+
+// chained access: (p.next).x
+p.next.x = 7.5;
+float nx = p.next.x;
+
+// method calls as statements and inside expressions
+counter.increment();
+counter.reset();
+int doubled = counter.get() * 2;
+float d = p.distanceSquared(origin) + p.next.distanceSquared(p);
+
+// calling a method on a new object and on a returned object
+int fresh = new Counter(3).get();
+float far = p.next.distanceSquared(new Point(0.0, 0.0));
+
+// objects as function arguments
+function int total(Counter a, Counter b) {
+    return a.get() + b.get();
+}
+int both = total(counter, new Counter(1));

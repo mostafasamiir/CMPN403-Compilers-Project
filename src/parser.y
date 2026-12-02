@@ -253,13 +253,11 @@ statement
     | if_stmt
     | while_stmt
     | repeat_stmt
-    | while_stmt
-    | repeat_stmt
-    | for_stmt
     | for_stmt
     | switch_stmt
     | BREAK SEMICOLON
     | CONTINUE SEMICOLON
+    | return_stmt           /* added by Member 4: return x;  return; */
     ;
 
 /* ---------------------------------------------------------------------
@@ -348,48 +346,178 @@ case_item
     | DEFAULT COLON statement_list
     ;
 
-/* Member 4 owns: functions, classes, objects, and member access. */
-
 /* ===================================================================== */
-/* TEMPORARY STUBS - minimal versions of rules Member 2's section       */
-/* references, so this branch builds and its tests run on their own.     */
-/* MERGE RULE: when an owner's real rules arrive, DELETE the matching    */
-/* stub below. Bison merges repeated rules, so a forgotten stub shows    */
-/* up as reduce/reduce conflicts.                                        */
+/* Member 4: Functions / Classes & Objects                               */
+/* Owner: Ali Osama                                                      */
+/* Docs:  docs/functions_classes.md                                      */
+/* Tests: tests/valid/08-09, tests/invalid/syntax_errors_04-05           */
 /* ===================================================================== */
+/*
+ * INTERFACE CONTRACT - names other sections use:
+ *
+ *   function_decl     Member 2's top_item (top-level functions) and
+ *                     class_member below (methods).
+ *   return_stmt       Member 3's statement. It ends with its own SEMICOLON.
+ *   call, args        Member 2's primary and Member 3's statement (f(1);).
+ *   class_decl        Member 2's top_item (classes are top level only).
+ *   member_access     Member 2's primary (read) and lvalue (assign).
+ *   method_call       Member 2's primary and Member 3's statement.
+ *   object_creation   Member 2's primary: new Counter(1).
+ *
+ * Function and class definitions are allowed only at the top level, and
+ * methods and constructors only inside a class. Whether a returned type
+ * matches, a constructor name matches its class, or a called function
+ * exists are semantic checks for Phase II, not grammar rules.
+ */
 
-function_decl                                   /* stub: Member 1 */
-    : FUNCTION type IDENTIFIER LPAREN RPAREN LBRACE RBRACE
+/* =========================== FUNCTIONS =============================== */
+
+/* ---------------------------------------------------------------------
+ * function_decl : a function definition (also used for class methods).
+ *   function int add(int a, int b) { return a + b; }    with return type
+ *   function reset() { count = 0; }                     returns nothing
+ * The return type is optional: there is no `void` keyword. After
+ * FUNCTION IDENTIFIER, yacc looks at the NEXT token: `(` means the
+ * IDENTIFIER is the function name (no type); another IDENTIFIER means it
+ * was a class-name type (function Counter make() {...}). No conflict.
+ * The body is Member 3's `block`, so it may contain any statement.
+ * ------------------------------------------------------------------- */
+function_decl
+    : FUNCTION type IDENTIFIER LPAREN params RPAREN block
+    | FUNCTION IDENTIFIER LPAREN params RPAREN block
     ;
 
-call                                            /* stub: Member 1 */
+/* params : an empty parameter list, or one or more parameters. */
+params
+    : %empty
+    | param_list
+    ;
+
+/* Comma-separated parameters: int a, float b, Counter c */
+param_list
+    : param
+    | param_list COMMA param
+    ;
+
+/* One parameter: a type and a name. */
+param
+    : type IDENTIFIER
+    ;
+
+/* ---------------------------------------------------------------------
+ * return_stmt : leaves the current function.
+ *   return a + b;      return with a value
+ *   return;            return without a value
+ * It is a statement (plugged into Member 3's `statement`) so it may
+ * appear anywhere in a body, e.g. inside an if. "return outside a
+ * function" is a semantic check for Phase II.
+ * ------------------------------------------------------------------- */
+return_stmt
+    : RETURN expression SEMICOLON
+    | RETURN SEMICOLON
+    ;
+
+/* ---------------------------------------------------------------------
+ * call : calling a function by name.
+ *   add(1, 2)      reset()      max(f(x), y + 1)
+ * Used inside expressions (Member 2's primary) and as a statement
+ * (Member 3's `call SEMICOLON`).
+ * ------------------------------------------------------------------- */
+call
     : IDENTIFIER LPAREN args RPAREN
     ;
 
-args                                            /* stub: Member 1 */
+/* args : zero or more arguments. Shared by call, method_call and
+ * object_creation. */
+args
     : %empty
     | arg_list
     ;
 
-arg_list                                        /* stub: Member 1 */
+/* Comma-separated argument expressions: a, b + 1, f(c) */
+arg_list
     : expression
     | arg_list COMMA expression
     ;
 
-class_decl                                      /* stub: Member 4 */
-    : CLASS IDENTIFIER LBRACE RBRACE
+/* ======================== CLASSES & OBJECTS ========================== */
+
+/* ---------------------------------------------------------------------
+ * class_decl : a class with a name and a body of members.
+ *   class Counter {
+ *       int value = 0;                              attribute
+ *       Counter(int start) { value = start; }       constructor
+ *       function int get() { return this.value; }   method
+ *   }
+ * ------------------------------------------------------------------- */
+class_decl
+    : CLASS IDENTIFIER LBRACE class_body RBRACE
     ;
 
-member_access                                   /* stub: Member 4 */
+/* Zero or more members, in any order (an empty class is allowed). */
+class_body
+    : %empty
+    | class_body class_member
+    ;
+
+/* ---------------------------------------------------------------------
+ * class_member : one member of a class.
+ *   attribute    reuses Member 2's var_decl, so `int a, b = 2;` and
+ *                `const int MAX = 5;` work exactly as outside a class.
+ *   method       the same syntax as a top-level function.
+ *   constructor  see constructor_decl.
+ * ------------------------------------------------------------------- */
+class_member
+    : var_decl SEMICOLON        /* attribute   */
+    | function_decl             /* method      */
+    | constructor_decl          /* constructor */
+    ;
+
+/* ---------------------------------------------------------------------
+ * constructor_decl : [bonus] initializes a new object (C++/Java style).
+ *   Counter(int start) { value = start; }
+ * The class name, a parameter list and a body: no FUNCTION keyword and
+ * no return type. It is run by `new Counter(5)`.
+ * An attribute with a class type also starts with an IDENTIFIER
+ * (Counter next;). yacc tells them apart by the NEXT token: `(` means a
+ * constructor, another IDENTIFIER means an attribute. No conflict.
+ * That the name equals the class name is checked in Phase II.
+ * ------------------------------------------------------------------- */
+constructor_decl
+    : IDENTIFIER LPAREN params RPAREN block
+    ;
+
+/* ---------------------------------------------------------------------
+ * object_creation : creates an object of a class.
+ *   new Counter()      new Counter(5)      new Point(x + 1, y)
+ * It is an expression (Member 2's primary), so it is used in
+ * declarations, assignments and arguments:
+ *   Counter c = new Counter(5);     c = new Counter();
+ * ------------------------------------------------------------------- */
+object_creation
+    : NEW IDENTIFIER LPAREN args RPAREN
+    ;
+
+/* ---------------------------------------------------------------------
+ * member_access : reads or assigns an attribute with the dot operator.
+ *   obj.value      this.value      a.b.c      obj.get().value
+ * The left side is any `primary`, so accesses chain to the LEFT:
+ * a.b.c is (a.b).c. The same rule is an lvalue in Member 2's
+ * assignment, so `obj.value = 4;` and `this.count++;` are valid.
+ * ------------------------------------------------------------------- */
+member_access
     : primary DOT IDENTIFIER
     ;
 
-method_call                                     /* stub: Member 4 */
+/* ---------------------------------------------------------------------
+ * method_call : calls a method through an object.
+ *   obj.get()      obj.add(1, 2)      this.reset()      a.b.m(x)
+ * After `primary DOT IDENTIFIER`, a `(` means a method call; anything
+ * else means a member_access. A member_access is never followed by `(`,
+ * so there is no conflict.
+ * ------------------------------------------------------------------- */
+method_call
     : primary DOT IDENTIFIER LPAREN args RPAREN
-    ;
-
-object_creation                                 /* stub: Member 4 */
-    : NEW IDENTIFIER LPAREN args RPAREN
     ;
 
 %%
