@@ -251,6 +251,8 @@ statement
     | method_call SEMICOLON
     | block
     | if_stmt
+    | while_stmt
+    | repeat_stmt
     ;
 
 /* ---------------------------------------------------------------------
@@ -279,6 +281,23 @@ block
 if_stmt
     : IF LPAREN expression RPAREN THEN statement %prec LOWER_THAN_ELSE
     | IF LPAREN expression RPAREN THEN statement ELSE statement
+    ;
+
+/* ---------------------------------------------------------------------
+ * while_stmt : checks the condition BEFORE each loop.
+ *   while (i < 10) { i++; }
+ * ------------------------------------------------------------------- */
+while_stmt
+    : WHILE LPAREN expression RPAREN statement
+    ;
+
+/* ---------------------------------------------------------------------
+ * repeat_stmt : runs the body first, then checks the condition AFTER;
+ * it stops when the condition becomes true.
+ *   repeat { i--; } until (i == 0);
+ * ------------------------------------------------------------------- */
+repeat_stmt
+    : REPEAT statement UNTIL LPAREN expression RPAREN SEMICOLON
     ;
 
 /* Member 4 owns: functions, classes, objects, and member access. */
