@@ -6,6 +6,10 @@
 #include <string.h>
 #include "parser.tab.h"
 
+/* Line where the current block comment started, so an unterminated
+   comment is reported where it was opened, not at the end of the file. */
+static int comment_start_line = 0;
+
 static char *copy_lexeme(const char *text, size_t length)
 {
     char *copy = (char *)malloc(length + 1);
@@ -100,6 +104,10 @@ STRING      \"([^\\"\n]|{ESCAPE})*\"
 {INTEGER}       { yylval.integer = strtol(yytext, NULL, 10); return INTEGER_LITERAL; }
 {CHARACTER}     { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return CHARACTER_LITERAL; }
 {STRING}        { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return STRING_LITERAL; }
+\"([^\\"\n]|{ESCAPE}|\\.)*\"  {
+                    fprintf(stderr, "line %d: invalid escape sequence in string\n", yylineno);
+                    return INVALID;
+                }
 \"([^\\"\n]|{ESCAPE})*  {
                     fprintf(stderr, "line %d: unterminated string\n", yylineno);
                     return INVALID;
@@ -107,13 +115,14 @@ STRING      \"([^\\"\n]|{ESCAPE})*\"
 {IDENTIFIER}    { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return IDENTIFIER; }
 
 "//"[^\n]*     ;
-"/*"            BEGIN(COMMENT);
+"/*"            { comment_start_line = yylineno; BEGIN(COMMENT); }
 <COMMENT>"*/"   BEGIN(INITIAL);
 <COMMENT>[^*\n]+ ;
 <COMMENT>"*"    ;
 <COMMENT>\n     ;
 <COMMENT><<EOF>> {
-                    fprintf(stderr, "line %d: unterminated block comment\n", yylineno);
+                    fprintf(stderr, "line %d: unterminated block comment\n", comment_start_line);
+                    yylineno = comment_start_line;   /* parser error points here too */
                     BEGIN(INITIAL);
                     return INVALID;
                  }

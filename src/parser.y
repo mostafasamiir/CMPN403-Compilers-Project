@@ -1,4 +1,4 @@
-%{    
+%{
 #include <stdio.h>
 
 extern int yylex(void);
@@ -54,6 +54,9 @@ void yyerror(const char *message);
 %left PLUS MINUS
 %left MULTIPLY DIVIDE MODULO
 %right NOT UMINUS
+/* ++, -- and . never compete with another operator in this grammar
+ * (++/-- are statements, . is always followed by a name), so this line
+ * resolves nothing today; it documents that they bind tightest. */
 %left INCREMENT DECREMENT DOT
 
 /* Dangling else (owner: Member 3). ELSE is listed after LOWER_THAN_ELSE,
@@ -75,9 +78,11 @@ void yyerror(const char *message);
 /*
  * INTERFACE CONTRACT - other sections depend on these names and shapes:
  *
- *   var_decl, assignment  Have NO trailing SEMICOLON. Member 3's
- *                         `statement` adds it, and the `for (init; ; update)`
- *                         header reuses both without one.
+ *   var_decl, assignment  Have NO trailing SEMICOLON. The rules that use
+ *                         them add it (top_item, declaration_list,
+ *                         class_member, statement), and the
+ *                         `for (start; cond; step)` header reuses both
+ *                         without one.
  *   type                  Includes IDENTIFIER so class names work as types
  *                         (Counter c = new Counter();).
  *   lvalue                IDENTIFIER or member_access (Member 4), so
@@ -87,7 +92,7 @@ void yyerror(const char *message);
  *                         owners write the actual rules.
  *
  * All list rules use LEFT recursion (list : item | list SEP item). Unlike
- * top-down parsers an LALR parser like yacc handles left
+ * top-down parsers, an LALR parser like yacc handles left
  * recursion natively and keeps the parse stack small.
  */
 

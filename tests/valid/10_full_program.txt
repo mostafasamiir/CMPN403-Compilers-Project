@@ -1,5 +1,9 @@
-// Combined integration test: declarations, expressions, control flow,
-// functions, classes, object creation, and member access.
+// ==========================================================
+// Test:     10_full_program  (Member 1)
+// Expect:   parses successfully (exit code 0)
+// Covers:   every feature together: declarations, expressions,
+//           control flow, functions, classes, objects, member access
+// ==========================================================
 
 class Counter {
     int value;

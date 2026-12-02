@@ -98,13 +98,13 @@ Other members' rules connect to this section through these non-terminals. Keep t
 | Non-terminal | Contract | Used by |
 |---|---|---|
 | `program` | Start symbol: `program : %empty \| program top_item` | — |
-| `top_item` | `var_decl SEMICOLON \| statement \| function_decl \| class_decl` | Members 1, 3, 4 provide these |
+| `top_item` | `var_decl SEMICOLON \| statement \| function_decl \| class_decl` | Members 3 and 4 provide `statement`, `function_decl`, `class_decl` |
 | `type` | Built-in types **plus `IDENTIFIER`** (class names) | function return/parameter types, class fields |
-| `var_decl` | Declaration **without** the trailing `;` | Member 3: `declaration_list` (declarations at the start of a block), `top_item : var_decl SEMICOLON` (global declarations) and the `for` initializer |
+| `var_decl` | Declaration **without** the trailing `;` | Member 3: `declaration_list` (declarations at the start of a block) and the `for` initializer; Member 4: `class_member` (attributes); and `top_item : var_decl SEMICOLON` (global declarations) |
 | `assignment` | Assignment / `++` / `--` **without** the trailing `;` | Member 3: `statement : assignment SEMICOLON` and the `for` update |
 | `lvalue` | `IDENTIFIER \| member_access` | — |
 | `expression` | Full expression | conditions, arguments, `return`, `case` labels |
-| `primary` | References `call`, `member_access`, `method_call`, `object_creation` | Members 1 and 4 define these |
+| `primary` | References `call`, `member_access`, `method_call`, `object_creation` | Member 4 defines these |
 
 ### Why `type : IDENTIFIER` doesn't conflict
 Both `Counter c;` (declaration) and `x = 1;` / `f();` (statements) start with an `IDENTIFIER`. Yacc is LALR(1), so it chooses using the **next** token. A second `IDENTIFIER` means a declaration, and `=`, `(`, `.`, `++` or `--` means a statement.

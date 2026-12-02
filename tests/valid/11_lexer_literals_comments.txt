@@ -1,4 +1,10 @@
-// Exercise identifiers, number formats, escaped literals, and comments.
+// ==========================================================
+// Test:     11_lexer_literals_comments  (Member 1)
+// Expect:   parses successfully (exit code 0)
+// Covers:   identifier forms, integer/float formats, character and
+//           string escapes, line and block comments
+// ==========================================================
+
 int _count2 = 42;
 float decimal = 3.5;
 float leading_dot = .25;

@@ -1,6 +1,6 @@
 # Token Reference
 
-This is the shared token-name proposal for Phase I. The names in the **Bison token** column are the names returned by `src/lexer.l` and declared in `src/parser.y`. The team should use these names consistently in grammar rules.
+This is the final token list for Phase I. The names in the **Bison token** column are the names returned by `src/lexer.l` and declared in `src/parser.y`.
 
 ## Keywords
 
@@ -54,8 +54,8 @@ The lexer recognizes the escapes `\\`, `\"`, `\'`, `\n`, `\r`, `\t`, `\0`, and `
 |---|---|
 | `(`, `)` | `LPAREN`, `RPAREN` |
 | `{`, `}` | `LBRACE`, `RBRACE` |
-| `[`, `]` | `LBRACKET`, `RBRACKET` |
+| `[`, `]` | `LBRACKET`, `RBRACKET` (reserved: recognized by the lexer, not used by the Phase I grammar) |
 | `;`, `,`, `:` | `SEMICOLON`, `COMMA`, `COLON` |
 | Invalid character, unterminated string or unterminated block comment | `INVALID` |
 
-Whitespace, `//` line comments, and `/* ... */` block comments are skipped. The lexer tracks source line numbers and reports invalid characters, unterminated strings and unterminated block comments with their line number.
+Whitespace, `//` line comments, and `/* ... */` block comments are skipped. The lexer tracks source line numbers and reports invalid characters, invalid escape sequences in strings, unterminated strings and unterminated block comments with their line number (for a block comment, the line where it starts).

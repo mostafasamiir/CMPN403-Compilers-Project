@@ -1,2 +1,9 @@
+// ==========================================================
+// Test:     syntax_errors_07_unterminated_comment  (Member 1)
+// Expect:   "line 9: unterminated block comment" (exit code 1)
+// Error:    a /* block comment that is never closed; reported at
+//           the line where the comment starts
+// ==========================================================
+
 int value = 1;
 /* This block comment never closes.

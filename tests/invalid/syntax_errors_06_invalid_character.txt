@@ -1,3 +1,9 @@
-// The unknown '@' must be reported by the lexer and rejected by the parser.
+// ==========================================================
+// Test:     syntax_errors_06_invalid_character  (Member 1)
+// Expect:   "line 9: invalid character '@'" (exit code 1)
+// Error:    "@" is not a character of the language; the lexer
+//           reports it and the parser rejects the program
+// ==========================================================
+
 int value = 1;
 @

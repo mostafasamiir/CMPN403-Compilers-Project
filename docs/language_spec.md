@@ -1,6 +1,6 @@
-# Phase I Language Syntax Proposal
+# Phase I Language Syntax
 
-This document records the syntax the Phase I lexer/parser are intended to accept. It uses the token names in [`tokens.md`](tokens.md). The token names and syntax should be agreed by the team before grammar sections are finalized.
+This document describes the syntax accepted by the Phase I lexer and parser. It uses the token names in [`tokens.md`](tokens.md). Section-by-section details are in [`declarations_expressions.md`](declarations_expressions.md), [`control_flow_blocks.md`](control_flow_blocks.md) and [`functions_classes.md`](functions_classes.md).
 
 ## General rules
 
@@ -13,7 +13,7 @@ This document records the syntax the Phase I lexer/parser are intended to accept
 
 ## Construct forms
 
-The examples below illustrate the intended forms; exact grammar productions are implemented in the member-owned sections of `src/parser.y`.
+The examples below show the supported forms; the exact grammar productions are in `src/parser.y`.
 
 ```text
 int count;
@@ -53,4 +53,4 @@ Expressions include numeric literals, boolean/character/string literals, identif
 
 ## Lexer behavior
 
-The lexer rules, literal forms, escapes, and exact token names are documented in [`tokens.md`](tokens.md). It tracks line numbers and returns `INVALID` after reporting an unknown character or unterminated block comment.
+The lexer rules, literal forms, escapes, and exact token names are documented in [`tokens.md`](tokens.md). It tracks line numbers and returns `INVALID` after reporting an unknown character, an invalid escape sequence in a string, an unterminated string, or an unterminated block comment (reported at the line where the comment starts).
