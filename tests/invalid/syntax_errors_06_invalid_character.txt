@@ -1,0 +1,3 @@
+// The unknown '@' must be reported by the lexer and rejected by the parser.
+int value = 1;
+@

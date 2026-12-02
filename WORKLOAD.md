@@ -32,22 +32,22 @@ These must be done **before** anyone writes grammar rules:
 **Files:** `src/lexer.l`, `Makefile`, `build.bat`, `run_tests.bat`, `README.md`, `docs/tokens.md`
 
 ### Tasks
-- [ ] Keywords (data types, `const`, `if`, `else`, `while`, `repeat`, `until`, `for`, `switch`, `case`, `default`, `break`, `continue`, `return`, `function`, `class`, `new`, `this`, …)
-- [ ] Operators: arithmetic, relational, logical, assignment, `.` (dot), unary
-- [ ] Delimiters: `( ) { } [ ] ; , :`
-- [ ] Literals: integer, float, char, string, boolean
-- [ ] Identifiers
-- [ ] Single-line and multi-line comments
-- [ ] Whitespace handling and **line number tracking** (for error messages)
-- [ ] Rule for unknown or invalid characters (report the line number)
-- [ ] Build scripts (`build.bat`, `Makefile`) and test runner (`run_tests.bat`)
-- [ ] Set up the `parser.y` skeleton with the marked sections for each member
-- [ ] **Merge** everyone's sections, run all tests after each merge, and report conflicts to the section owner
-- [ ] Write `docs/tokens.md` (token + description table, a required deliverable)
+- [x] Keywords (data types, `const`, `if`, `else`, `while`, `repeat`, `until`, `for`, `switch`, `case`, `default`, `break`, `continue`, `return`, `function`, `class`, `new`, `this`, …)
+- [x] Operators: arithmetic, relational, logical, assignment, `.` (dot), unary
+- [x] Delimiters: `( ) { } [ ] ; , :`
+- [x] Literals: integer, float, char, string, boolean
+- [x] Identifiers
+- [x] Single-line and multi-line comments
+- [x] Whitespace handling and **line number tracking** (for error messages)
+- [x] Rule for unknown or invalid characters (report the line number)
+- [x] Build scripts (`build.bat`, `Makefile`) and test runner (`run_tests.bat`)
+- [x] Set up the `parser.y` skeleton with the marked sections for each member
+- [x] **Merge** everyone's sections, run all tests after each merge, and report conflicts to the section owner
+- [x] Write `docs/tokens.md` (token + description table, a required deliverable)
 
 ### Tests
-- [ ] Lexer edge cases (comments, literals, invalid characters)
-- [ ] `tests/valid/10_full_program.txt` (a program that uses every feature)
+- [x] Lexer edge cases (comments, literals, invalid characters)
+- [x] `tests/valid/10_full_program.txt` (a program that uses every feature)
 
 ---
 

@@ -1,0 +1,58 @@
+// Combined integration test: declarations, expressions, control flow,
+// functions, classes, object creation, and member access.
+
+class Counter {
+    int value;
+
+    Counter(int start) {
+        value = start;
+    }
+
+    function int get() {
+        return this.value;
+    }
+
+    function increment() {
+        this.value++;
+    }
+}
+
+function int add(int left, int right) {
+    return left + right;
+}
+
+const int LIMIT = 5;
+int sum = 0;
+float scale = 1.5;
+char mark = '\n';
+string message = "counting";
+bool active = true;
+Counter counter = new Counter(0);
+
+/* The lexer must ignore this
+   multi-line comment too. */
+if (active && counter.get() < LIMIT) then {
+    for (int i = 0; i < LIMIT; i++) {
+        sum += add(i, 1);
+    }
+} else {
+    sum = 0;
+}
+
+while (counter.get() < 2) {
+    counter.increment();
+}
+
+repeat {
+    sum--;
+} until (sum <= 0);
+
+switch (counter.get()) {
+    case 2:
+        sum = sum + 1;
+        break;
+    default:
+        continue;
+}
+
+int result = (sum + 2) * 3;

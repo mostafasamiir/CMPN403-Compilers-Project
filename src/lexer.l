@@ -1,4 +1,4 @@
-%option noyywrap yylineno nodefault
+%option noyywrap yylineno nodefault noinput nounput
 
 %{
 #include <stdio.h>
