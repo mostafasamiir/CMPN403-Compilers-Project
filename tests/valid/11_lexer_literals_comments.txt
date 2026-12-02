@@ -1,0 +1,15 @@
+// Exercise identifiers, number formats, escaped literals, and comments.
+int _count2 = 42;
+float decimal = 3.5;
+float leading_dot = .25;
+float trailing_dot = 4.;
+float exponent = 2e4;
+char ordinary = 'x';
+char escaped_newline = '\n';
+char escaped_quote = '\'';
+string text = "quotes: \"ok\", slash: \\";
+bool yes = true;
+bool no = false;
+
+/* A comment between two statements is ignored. */
+_count2++;

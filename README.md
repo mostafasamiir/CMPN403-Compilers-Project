@@ -77,6 +77,9 @@ Run on one file:
 compiler < tests/valid/01_declarations.txt
 ```
 
+The test suite includes individual feature examples, a combined full-program
+case, lexer literal/comment coverage, and invalid syntax/lexer inputs.
+
 ---
 
 ## Team Workflow
