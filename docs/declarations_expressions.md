@@ -1,0 +1,149 @@
+# Declarations, Assignments & Expressions
+
+**Section owner:** Mostafa Samir (Member 2)
+**Grammar:** `src/parser.y`, section *Member 2: Program / Declarations / Expressions / Precedence*
+**Tests:** `tests/valid/01_declarations.txt`, `02_expressions.txt`, `03_assignment.txt`, `tests/invalid/syntax_errors_01_declarations.txt`, `syntax_errors_02_expressions.txt`
+
+This section defines the start symbol, types, variable and constant declarations, assignment statements, and expressions. Token names come from [`tokens.md`](tokens.md).
+
+---
+
+## 1. Supported syntax
+
+### Program
+A program is any sequence of top-level items: statements, function definitions and class declarations, in any order. An empty file is a valid program.
+
+### Types
+| Keyword | Token | Meaning |
+|---|---|---|
+| `int` | `INT` | integer |
+| `float` | `FLOAT_TYPE` | floating point |
+| `char` | `CHAR_TYPE` | single character |
+| `string` | `STRING_TYPE` | string |
+| `bool` | `BOOL_TYPE` | boolean |
+| *ClassName* | `IDENTIFIER` | an object of a user-defined class |
+
+### Declarations
+```text
+int count;                      // variable, no initial value
+float rate = 1.5;               // variable with initial value
+int a, b = 2, c;                // several variables in one declaration
+int total = a + b * c;          // any expression can be an initializer
+const int LIMIT = 10;           // constant: one name, value is required
+Counter c = new Counter();      // class-typed variable
+```
+
+### Assignment
+```text
+x = 5;            x += 2;     x -= 1;     x *= 3;     x /= 2;     x %= 4;
+i++;              i--;
+obj.attr = 5;     obj.inner.value = 1;    counter.count++;
+```
+`++` and `--` are **postfix statements only**. They can't appear inside an expression (`y = x++;` is a syntax error). Assignment is also a statement, not an expression, so `a = b = c;` is not allowed.
+
+### Expressions
+| Kind | Operators / forms |
+|---|---|
+| Arithmetic | `+  -  *  /  %` |
+| Relational | `<  <=  >  >=` |
+| Equality | `==  !=` |
+| Logical | `&&  \|\|  !` |
+| Unary | `-x`, `!x` |
+| Grouping | `( expression )` |
+| Operands | literals (`42`, `3.5`, `'c'`, `"text"`, `true`), variables, `this`, function calls `f(a, b)`, member access `obj.attr`, method calls `obj.m(a)`, object creation `new C(a)` |
+
+---
+
+## 2. Precedence and associativity
+
+From **lowest** to **highest**:
+
+| Level | Operators | Associativity | Example | Parsed as |
+|---|---|---|---|---|
+| 1 | `\|\|` | left | `a \|\| b && c` | `a \|\| (b && c)` |
+| 2 | `&&` | left | `a && b == c` | `a && (b == c)` |
+| 3 | `==  !=` | left | `a == b < c` | `a == (b < c)` |
+| 4 | `<  <=  >  >=` | left | `a < b + c` | `a < (b + c)` |
+| 5 | `+  -` | left | `a - b - c` | `(a - b) - c` |
+| 6 | `*  /  %` | left | `2 + 3 * 4` | `2 + (3 * 4)` |
+| 7 | unary `-`  `!` | right | `-a * b` | `(-a) * b` |
+
+The parser groups operators according to this table. It was checked by tracing the parser's reductions for `2 + 3 * 4`, `-a * b`, `a - b - c` and `a || b && c`.
+
+### How it is implemented
+The `expression` rule is written in the short, **ambiguous** form (`expression : expression PLUS expression | …`). On its own this causes shift/reduce conflicts (Lecture 04, *Ambiguity*). Instead of rewriting the grammar into `expr → term → factor` levels, the conflicts are resolved by yacc's precedence declarations (Lecture 08, *Precedence & Associativity Ambiguity*):
+
+```yacc
+%left OR
+%left AND
+%left EQUAL NOT_EQUAL
+%left LESS LESS_EQUAL GREATER GREATER_EQUAL
+%left PLUS MINUS
+%left MULTIPLY DIVIDE MODULO
+%right NOT UMINUS
+```
+
+- A later line binds tighter.
+- `%left` makes `a - b - c` group as `(a - b) - c`.
+- `MINUS` is used for both subtraction and negation. The unary rule takes the higher precedence of the pseudo-token `UMINUS` through `%prec UMINUS`, so `-a * b` is `(-a) * b`.
+
+**Result:** this section builds with **0 shift/reduce and 0 reduce/reduce conflicts**.
+
+---
+
+## 3. Interface contract for other sections
+
+Other members' rules connect to this section through these non-terminals. Keep the names and shapes as they are.
+
+| Non-terminal | Contract | Used by |
+|---|---|---|
+| `program` | Start symbol: `program : %empty \| program top_item` | — |
+| `top_item` | `statement \| function_decl \| class_decl` | Members 1, 3, 4 provide these |
+| `type` | Built-in types **plus `IDENTIFIER`** (class names) | function return/parameter types, class fields |
+| `var_decl` | Declaration **without** the trailing `;` | Member 3: `statement : var_decl SEMICOLON` and the `for` initializer |
+| `assignment` | Assignment / `++` / `--` **without** the trailing `;` | Member 3: `statement : assignment SEMICOLON` and the `for` update |
+| `lvalue` | `IDENTIFIER \| member_access` | — |
+| `expression` | Full expression | conditions, arguments, `return`, `case` labels |
+| `primary` | References `call`, `member_access`, `method_call`, `object_creation` | Members 1 and 4 define these |
+
+### Why `type : IDENTIFIER` doesn't conflict
+Both `Counter c;` (declaration) and `x = 1;` / `f();` (statements) start with an `IDENTIFIER`. Yacc is LALR(1), so it chooses using the **next** token. A second `IDENTIFIER` means a declaration, and `=`, `(`, `.`, `++` or `--` means a statement.
+
+### Why left recursion
+List rules (`program`, `declarator_list`) are left-recursive. Top-down parsers can't use left recursion (Lecture 05), but yacc is bottom-up, where left recursion is the preferred form because it keeps the parse stack small.
+
+---
+
+## 4. Temporary stubs (until merge)
+
+So this branch builds and its tests run before the other sections exist, the bottom of `parser.y` has a **TEMPORARY STUBS** block. It holds minimal versions of `statement`, `function_decl`, `call`, `args`, `arg_list`, `class_decl`, `member_access`, `method_call` and `object_creation`.
+
+**When merging:** delete each stub as its owner's real rules arrive. Bison merges rules with the same name, so a forgotten stub shows up as **reduce/reduce conflicts**.
+
+---
+
+## 5. Tests
+
+| File | Expected | What it checks |
+|---|---|---|
+| `valid/01_declarations.txt` | exit 0 | all types, multiple declarators, constants, class-typed variables |
+| `valid/02_expressions.txt` | exit 0 | every operator, precedence, unary operators, parentheses, all literals, calls and member access in expressions |
+| `valid/03_assignment.txt` | exit 0 | `=` and compound operators, `++`/`--`, attribute assignment, call statements |
+| `invalid/syntax_errors_01_declarations.txt` | `line 10: syntax error`, exit 1 | `const` without a value |
+| `invalid/syntax_errors_02_expressions.txt` | `line 10: syntax error`, exit 1 | missing right operand |
+
+Each invalid file has **one** error, because the parser stops at the first error until error recovery is added in Phase II.
+
+These inputs were also checked and are all rejected: `int = 5;`, `x = (2 * 3;`, `x == ;`, `int x` (missing `;`), `const LIMIT = 3;`, `x = 3 4;`, `int a,, b;`, `x = a +* b;`, `5 = x;`.
+
+Run them:
+```text
+make test          # Linux / WSL
+run_tests.bat      # Windows
+```
+
+---
+
+## 6. Phase II notes
+- Every production here will get a semantic action that builds quadruples (for example `expression PLUS expression → ADD t1, t2, t3`).
+- Semantic checks that belong here: redeclaration in the same scope, type compatibility in `assignment` and initializers, use before initialization, assigning to a `const`, and checking that a class used as a `type` exists.
