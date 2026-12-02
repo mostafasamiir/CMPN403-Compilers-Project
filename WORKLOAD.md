@@ -15,13 +15,13 @@
 
 These must be done **before** anyone writes grammar rules:
 
-- [ ] Agree on the language syntax and write it in `docs/language_spec.md`
+- [x] Agree on the language syntax and write it in `docs/language_spec.md`
   - data types (e.g. int, float, char, string, bool)
   - how declarations, constants, blocks, functions and classes look
   - statement terminator and block delimiters
-- [ ] Agree on **all token names** and list them in `docs/tokens.md`
-- [ ] Agree on the shared non-terminal names used across sections (`program`, `statement`, `statement_list`, `block`, `expression`, `type`)
-- [ ] Set up the GitHub repo, branches, and make sure everyone can build an empty project
+- [x] Agree on **all token names** and list them in `docs/tokens.md`
+- [x] Agree on the shared non-terminal names used across sections (`program`, `statement`, `statement_list`, `block`, `expression`, `type`)
+- [x] Set up the GitHub repo, branches, and make sure everyone can build an empty project
 
 ---
 
@@ -58,24 +58,24 @@ These must be done **before** anyone writes grammar rules:
 **Section in** `src/parser.y`: *Program / Declarations / Expressions / Precedence*
 
 ### Tasks
-- [ ] Top-level `program` rule
-- [ ] Data `type` rule
-- [ ] Variable declarations (with and without initialization, several in one line if supported)
-- [ ] Constant declarations
-- [ ] Assignment statements
-- [ ] Arithmetic expressions (`+ - * / %`, parentheses)
-- [ ] Relational expressions (`== != < > <= >=`)
-- [ ] Logical expressions (`&& || !`)
-- [ ] Unary minus, increment and decrement (if supported)
-- [ ] **Precedence and associativity table** (`%left`, `%right`, `%nonassoc`)
-- [ ] Agree with Member 4 on how function calls and `obj.attr` / `obj.method()` fit inside `expression`
+- [x] Top-level `program` rule
+- [x] Data `type` rule
+- [x] Variable declarations (with and without initialization, several in one line if supported)
+- [x] Constant declarations
+- [x] Assignment statements
+- [x] Arithmetic expressions (`+ - * / %`, parentheses)
+- [x] Relational expressions (`== != < > <= >=`)
+- [x] Logical expressions (`&& || !`)
+- [x] Unary minus, increment and decrement (if supported)
+- [x] **Precedence and associativity table** (`%left`, `%right`, `%nonassoc`)
+- [x] Agree with Member 4 on how function calls and `obj.attr` / `obj.method()` fit inside `expression`
 
 ### Tests
-- [ ] `tests/valid/01_declarations.txt`
-- [ ] `tests/valid/02_expressions.txt`
-- [ ] `tests/valid/03_assignment.txt`
-- [ ] `tests/invalid/syntax_errors_01_declarations.txt`
-- [ ] `tests/invalid/syntax_errors_02_expressions.txt`
+- [x] `tests/valid/01_declarations.txt`
+- [x] `tests/valid/02_expressions.txt`
+- [x] `tests/valid/03_assignment.txt`
+- [x] `tests/invalid/syntax_errors_01_declarations.txt`
+- [x] `tests/invalid/syntax_errors_02_expressions.txt`
 
 ---
 
@@ -86,22 +86,22 @@ These must be done **before** anyone writes grammar rules:
 **Section in** `src/parser.y`: *Statements / Blocks / Control Flow*
 
 ### Tasks
-- [ ] `statement` and `statement_list` rules
-- [ ] `block` rule: nested scopes with declarations at the start
-- [ ] `if-then` / `if-then-else`, and resolve the **dangling-else** conflict
-- [ ] `while` loop
-- [ ] `repeat-until` loop
-- [ ] `for` loop
-- [ ] `switch` with `case` / `default`
-- [ ] `break` / `continue`
-- [ ] Agree with Member 2 on how `statement` and `block` connect to declarations
+- [x] `statement` and `statement_list` rules
+- [x] `block` rule: nested scopes with declarations at the start
+- [x] `if-then` / `if-then-else`, and resolve the **dangling-else** conflict
+- [x] `while` loop
+- [x] `repeat-until` loop
+- [x] `for` loop
+- [x] `switch` with `case` / `default`
+- [x] `break` / `continue`
+- [x] Agree with Member 2 on how `statement` and `block` connect to declarations
 
 ### Tests
-- [ ] `tests/valid/04_if_else.txt` (including nested if-else)
-- [ ] `tests/valid/05_loops.txt`
-- [ ] `tests/valid/06_switch.txt`
-- [ ] `tests/valid/07_blocks_scopes.txt`
-- [ ] `tests/invalid/syntax_errors_03_control_flow.txt`
+- [x] `tests/valid/04_if_else.txt` (including nested if-else)
+- [x] `tests/valid/05_loops.txt`
+- [x] `tests/valid/06_switch.txt`
+- [x] `tests/valid/07_blocks_scopes.txt`
+- [x] `tests/invalid/syntax_errors_03_control_flow.txt`
 
 ---
 
@@ -113,25 +113,25 @@ These must be done **before** anyone writes grammar rules:
 
 ### Tasks
 **Functions**
-- [ ] Function declaration (return type, name, parameter list, body)
-- [ ] Empty and multiple parameters
-- [ ] `return` statement (with and without a value)
-- [ ] Function calls with an argument list (as a statement and inside expressions)
+- [x] Function declaration (return type, name, parameter list, body)
+- [x] Empty and multiple parameters
+- [x] `return` statement (with and without a value)
+- [x] Function calls with an argument list (as a statement and inside expressions)
 
 **Classes & Objects**
-- [ ] Class declaration with a class name
-- [ ] Data members (attributes) inside classes
-- [ ] Member functions (methods) inside classes
-- [ ] Object declaration and instantiation (e.g. `new ClassName(...)`)
-- [ ] Attribute access and modification with `.` (read and assign)
-- [ ] Method calls through objects
-- [ ] **[Bonus]** Constructors
+- [x] Class declaration with a class name
+- [x] Data members (attributes) inside classes
+- [x] Member functions (methods) inside classes
+- [x] Object declaration and instantiation (e.g. `new ClassName(...)`)
+- [x] Attribute access and modification with `.` (read and assign)
+- [x] Method calls through objects
+- [x] **[Bonus]** Constructors
 
 ### Tests
-- [ ] `tests/valid/08_functions.txt`
-- [ ] `tests/valid/09_classes_objects.txt`
-- [ ] `tests/invalid/syntax_errors_04_functions.txt`
-- [ ] `tests/invalid/syntax_errors_05_classes.txt`
+- [x] `tests/valid/08_functions.txt`
+- [x] `tests/valid/09_classes_objects.txt`
+- [x] `tests/invalid/syntax_errors_04_functions.txt`
+- [x] `tests/invalid/syntax_errors_05_classes.txt`
 
 ---
 

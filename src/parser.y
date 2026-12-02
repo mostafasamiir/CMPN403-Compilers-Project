@@ -82,7 +82,7 @@ void yyerror(const char *message);
  *                         (Counter c = new Counter();).
  *   lvalue                IDENTIFIER or member_access (Member 4), so
  *                         obj.attr = 5; is a valid assignment.
- *   primary               Only REFERENCES call (Member 1) and member_access,
+ *   primary               Only REFERENCES call (Member 4) and member_access,
  *                         method_call, object_creation (Member 4); those
  *                         owners write the actual rules.
  *
@@ -106,7 +106,7 @@ program
 top_item
     : var_decl SEMICOLON    /* global declaration */
     | statement             /* Member 3 */
-    | function_decl         /* Member 1 */
+    | function_decl         /* Member 4 */
     | class_decl            /* Member 4 */
     ;
 
@@ -231,7 +231,7 @@ primary
     | BOOLEAN_LITERAL
     | IDENTIFIER
     | THIS
-    | call                  /* Member 1: f(a, b)      */
+    | call                  /* Member 4: f(a, b)      */
     | member_access         /* Member 4: obj.attr     */
     | method_call           /* Member 4: obj.m(a)     */
     | object_creation       /* Member 4: new C(a)     */

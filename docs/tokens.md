@@ -56,6 +56,6 @@ The lexer recognizes the escapes `\\`, `\"`, `\'`, `\n`, `\r`, `\t`, `\0`, and `
 | `{`, `}` | `LBRACE`, `RBRACE` |
 | `[`, `]` | `LBRACKET`, `RBRACKET` |
 | `;`, `,`, `:` | `SEMICOLON`, `COMMA`, `COLON` |
-| Invalid character or unterminated block comment | `INVALID` |
+| Invalid character, unterminated string or unterminated block comment | `INVALID` |
 
-Whitespace, `//` line comments, and `/* ... */` block comments are skipped. The lexer tracks source line numbers and reports invalid characters and unterminated block comments with their line number.
+Whitespace, `//` line comments, and `/* ... */` block comments are skipped. The lexer tracks source line numbers and reports invalid characters, unterminated strings and unterminated block comments with their line number.

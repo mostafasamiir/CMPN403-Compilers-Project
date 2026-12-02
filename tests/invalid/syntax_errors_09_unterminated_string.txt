@@ -1,0 +1,10 @@
+// ==========================================================
+// Test:     syntax_errors_09_unterminated_string  (Member 1)
+// Expect:   "line 9: unterminated string" (exit code 1)
+// Error:    a string literal with no closing quote
+// Note:     one error per file; the parser stops at the first
+//           error until error recovery is added in Phase II
+// ==========================================================
+
+string name = "compiler;
+int x = 1;

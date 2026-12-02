@@ -114,11 +114,9 @@ List rules (`program`, `declarator_list`) are left-recursive. Top-down parsers c
 
 ---
 
-## 4. Temporary stubs (until merge)
+## 4. Temporary stubs (removed)
 
-So this branch builds and its tests run before the other sections exist, the bottom of `parser.y` has a **TEMPORARY STUBS** block. It holds minimal versions of `statement`, `function_decl`, `call`, `args`, `arg_list`, `class_decl`, `member_access`, `method_call` and `object_creation`.
-
-**When merging:** delete each stub as its owner's real rules arrive. Bison merges rules with the same name, so a forgotten stub shows up as **reduce/reduce conflicts**.
+While the sections were being written, the bottom of `parser.y` had a **TEMPORARY STUBS** block with minimal versions of the other members' rules, so this section could build and be tested on its own. After all sections were merged, every stub was **deleted** and replaced by its owner's real rules. Bison merges rules with the same name, so a forgotten stub would have shown up as reduce/reduce conflicts; the final parser has **0 conflicts**.
 
 ---
 
