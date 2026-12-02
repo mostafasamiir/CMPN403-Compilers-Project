@@ -256,6 +256,10 @@ statement
     | while_stmt
     | repeat_stmt
     | for_stmt
+    | for_stmt
+    | switch_stmt
+    | BREAK SEMICOLON
+    | CONTINUE SEMICOLON
     ;
 
 /* ---------------------------------------------------------------------
@@ -318,6 +322,30 @@ for_stmt
 for_start
     : var_decl
     | assignment
+    ;
+
+/* ---------------------------------------------------------------------
+ * switch_stmt : chooses a case by the value of an expression.
+ *   switch (x) {
+ *       case 1:  y = 10; break;
+ *       case 2:  y = 20; break;
+ *       default: y = 0;
+ *   }
+ * ------------------------------------------------------------------- */
+switch_stmt
+    : SWITCH LPAREN expression RPAREN LBRACE case_list RBRACE
+    ;
+
+/* zero or more cases, one after another */
+case_list
+    : %empty
+    | case_list case_item
+    ;
+
+/* one "case value:" or "default:", followed by its statements */
+case_item
+    : CASE expression COLON statement_list
+    | DEFAULT COLON statement_list
     ;
 
 /* Member 4 owns: functions, classes, objects, and member access. */
