@@ -253,6 +253,9 @@ statement
     | if_stmt
     | while_stmt
     | repeat_stmt
+    | while_stmt
+    | repeat_stmt
+    | for_stmt
     ;
 
 /* ---------------------------------------------------------------------
@@ -298,6 +301,23 @@ while_stmt
  * ------------------------------------------------------------------- */
 repeat_stmt
     : REPEAT statement UNTIL LPAREN expression RPAREN SEMICOLON
+    ;
+
+/* ---------------------------------------------------------------------
+ * for_stmt : for (start; condition; step) body
+ *   for (int i = 0; i < 10; i++) { sum += i; }
+ *   for (i = 0; i < 10; i += 2) { sum += i; }
+ * The start part is a declaration or an assignment, and the step part
+ * is an assignment. They reuse Member 2's var_decl and assignment
+ * rules, which have no semicolon of their own.
+ * ------------------------------------------------------------------- */
+for_stmt
+    : FOR LPAREN for_start SEMICOLON expression SEMICOLON assignment RPAREN statement
+    ;
+
+for_start
+    : var_decl
+    | assignment
     ;
 
 /* Member 4 owns: functions, classes, objects, and member access. */
