@@ -56,6 +56,12 @@ void yyerror(const char *message);
 %right NOT UMINUS
 %left INCREMENT DECREMENT DOT
 
+/* Dangling else (owner: Member 3). ELSE is listed after LOWER_THAN_ELSE,
+ * so it has higher precedence: yacc shifts the ELSE, and every else goes
+ * with the NEAREST if. */
+%nonassoc LOWER_THAN_ELSE
+%nonassoc ELSE
+
 %start program
 
 %%
@@ -229,7 +235,118 @@ primary
     | object_creation       /* Member 4: new C(a)     */
     ;
 
-/* Member 3 owns: statement, statement_list, block, and control flow. */
+/* ===================================================================== */
+/* Member 3: Statements / Blocks / Control Flow                          */
+/* Owner: Amira El Wakeel                                                */
+/* Tests: tests/valid/04-07, tests/invalid/syntax_errors_03              */
+/* ===================================================================== */
+/* ---------------------------------------------------------------------
+ * statement : one statement of the language.
+ *   int x = 5;      x = x + 1;      f(1);      obj.m();      { ... }
+ * ------------------------------------------------------------------- */
+statement
+    : var_decl SEMICOLON
+    | assignment SEMICOLON
+    | call SEMICOLON
+    | method_call SEMICOLON
+    | block
+    | if_stmt
+    | while_stmt
+    | repeat_stmt
+    | while_stmt
+    | repeat_stmt
+    | for_stmt
+    | for_stmt
+    | switch_stmt
+    | BREAK SEMICOLON
+    | CONTINUE SEMICOLON
+    ;
+
+/* ---------------------------------------------------------------------
+ * statement_list : zero or more statements, one after another.
+ * ------------------------------------------------------------------- */
+statement_list
+    : %empty
+    | statement_list statement
+    ;
+
+/* ---------------------------------------------------------------------
+ * block : statements inside { }. Blocks can be nested, and each block
+ * is a new scope:   { int x = 1; { int y = 2; } }
+ * ------------------------------------------------------------------- */
+block
+    : LBRACE statement_list RBRACE
+    ;
+
+/* ---------------------------------------------------------------------
+ * if_stmt : if-then, and if-then-else.
+ *   if (x > 0) then { y = 1; }
+ *   if (x > 0) then { y = 1; } else { y = 2; }
+ * %prec LOWER_THAN_ELSE fixes the dangling-else conflict (see the
+ * %nonassoc lines at the top of the file).
+ * ------------------------------------------------------------------- */
+if_stmt
+    : IF LPAREN expression RPAREN THEN statement %prec LOWER_THAN_ELSE
+    | IF LPAREN expression RPAREN THEN statement ELSE statement
+    ;
+
+/* ---------------------------------------------------------------------
+ * while_stmt : checks the condition BEFORE each loop.
+ *   while (i < 10) { i++; }
+ * ------------------------------------------------------------------- */
+while_stmt
+    : WHILE LPAREN expression RPAREN statement
+    ;
+
+/* ---------------------------------------------------------------------
+ * repeat_stmt : runs the body first, then checks the condition AFTER;
+ * it stops when the condition becomes true.
+ *   repeat { i--; } until (i == 0);
+ * ------------------------------------------------------------------- */
+repeat_stmt
+    : REPEAT statement UNTIL LPAREN expression RPAREN SEMICOLON
+    ;
+
+/* ---------------------------------------------------------------------
+ * for_stmt : for (start; condition; step) body
+ *   for (int i = 0; i < 10; i++) { sum += i; }
+ *   for (i = 0; i < 10; i += 2) { sum += i; }
+ * The start part is a declaration or an assignment, and the step part
+ * is an assignment. They reuse Member 2's var_decl and assignment
+ * rules, which have no semicolon of their own.
+ * ------------------------------------------------------------------- */
+for_stmt
+    : FOR LPAREN for_start SEMICOLON expression SEMICOLON assignment RPAREN statement
+    ;
+
+for_start
+    : var_decl
+    | assignment
+    ;
+
+/* ---------------------------------------------------------------------
+ * switch_stmt : chooses a case by the value of an expression.
+ *   switch (x) {
+ *       case 1:  y = 10; break;
+ *       case 2:  y = 20; break;
+ *       default: y = 0;
+ *   }
+ * ------------------------------------------------------------------- */
+switch_stmt
+    : SWITCH LPAREN expression RPAREN LBRACE case_list RBRACE
+    ;
+
+/* zero or more cases, one after another */
+case_list
+    : %empty
+    | case_list case_item
+    ;
+
+/* one "case value:" or "default:", followed by its statements */
+case_item
+    : CASE expression COLON statement_list
+    | DEFAULT COLON statement_list
+    ;
 
 /* Member 4 owns: functions, classes, objects, and member access. */
 
@@ -240,12 +357,6 @@ primary
 /* stub below. Bison merges repeated rules, so a forgotten stub shows    */
 /* up as reduce/reduce conflicts.                                        */
 /* ===================================================================== */
-statement                                       /* stub: Member 3 */
-    : var_decl SEMICOLON
-    | assignment SEMICOLON
-    | call SEMICOLON
-    | method_call SEMICOLON
-    ;
 
 function_decl                                   /* stub: Member 1 */
     : FUNCTION type IDENTIFIER LPAREN RPAREN LBRACE RBRACE

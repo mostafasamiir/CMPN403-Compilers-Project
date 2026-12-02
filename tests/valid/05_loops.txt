@@ -1,0 +1,52 @@
+// ==========================================================
+// Test:     05_loops  (Member 3)
+// Expect:   parses successfully (exit code 0)
+// Covers:   while, repeat-until, for (with declaration and with
+//           assignment), nested loops, break and continue
+// ==========================================================
+
+int i = 0;
+int sum = 0;
+
+// while loop
+while (i < 10) {
+    sum += i;
+    i++;
+}
+
+// repeat-until loop (body runs at least once)
+repeat {
+    i--;
+} until (i == 0);
+
+// for loop that declares its counter
+for (int k = 0; k < 10; k++) {
+    sum = sum + k;
+}
+
+// for loop with an assignment as the start and a compound step
+for (i = 0; i < 100; i += 10) {
+    sum -= i;
+}
+
+// nested loops
+for (int r = 0; r < 3; r++) {
+    for (int c = 0; c < 3; c++) {
+        sum = sum + r * c;
+    }
+}
+
+// break and continue
+while (true) {
+    i++;
+    if (i % 2 == 0) then {
+        continue;
+    }
+    if (i > 20) then {
+        break;
+    }
+}
+
+// loop bodies without braces
+while (i > 0) i--;
+repeat i++; until (i >= 5);
