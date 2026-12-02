@@ -10,10 +10,10 @@ set /a failed=0
 for %%F in (tests\valid\*.txt) do (
     compiler.exe < "%%F" >nul 2>&1
     if errorlevel 1 (
-        echo FAIL (valid): %%F
+        echo FAIL ^(valid^): %%F
         set /a failed+=1
     ) else (
-        echo PASS (valid): %%F
+        echo PASS ^(valid^): %%F
         set /a passed+=1
     )
 )
@@ -21,10 +21,10 @@ for %%F in (tests\valid\*.txt) do (
 for %%F in (tests\invalid\*.txt) do (
     compiler.exe < "%%F" >nul 2>&1
     if errorlevel 1 (
-        echo PASS (invalid): %%F
+        echo PASS ^(invalid^): %%F
         set /a passed+=1
     ) else (
-        echo FAIL (invalid): %%F
+        echo FAIL ^(invalid^): %%F
         set /a failed+=1
     )
 )

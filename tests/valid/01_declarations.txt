@@ -1,0 +1,29 @@
+// ==========================================================
+// Test:     01_declarations  (Member 2)
+// Expect:   parses successfully (exit code 0)
+// Covers:   all built-in types, initialized and uninitialized
+//           variables, several declarators per line, constants,
+//           expression initializers, class-typed variables
+// ==========================================================
+
+int count;
+float rate = 1.5;
+char letter = 'a';
+string name = "compiler";
+bool done = false;
+
+// several declarators in one line, some initialized
+int a, b = 2, c;
+float x = 2.5e3, y = .5;
+
+// constants
+const int LIMIT = 10;
+const float PI = 3.14159;
+const bool DEBUG = true;
+
+// initializer is a full expression
+int total = a + b * c;
+
+// class-typed variables
+Counter counter;
+Counter other = new Counter();

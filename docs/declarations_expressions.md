@@ -110,7 +110,7 @@ Other members' rules connect to this section through these non-terminals. Keep t
 Both `Counter c;` (declaration) and `x = 1;` / `f();` (statements) start with an `IDENTIFIER`. Yacc is LALR(1), so it chooses using the **next** token. A second `IDENTIFIER` means a declaration, and `=`, `(`, `.`, `++` or `--` means a statement.
 
 ### Why left recursion
-List rules (`program`, `declarator_list`) are left-recursive. Top-down parsers can't use left recursion (Lecture 05), but yacc is bottom-up, where left recursion is the preferred form because it keeps the parse stack small.
+List rules (`program`, `declarator_list`) are left-recursive. Top-down parsers can't use left recursion, but yacc is bottom-up, where left recursion is the preferred form because it keeps the parse stack small.
 
 ---
 

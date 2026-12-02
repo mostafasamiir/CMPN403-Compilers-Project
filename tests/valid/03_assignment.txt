@@ -1,0 +1,27 @@
+// ==========================================================
+// Test:     03_assignment  (Member 2)
+// Expect:   parses successfully (exit code 0)
+// Covers:   = and all compound operators, ++ and --, assignment
+//           to object attributes, calls used as statements
+// ==========================================================
+
+x = 5;
+x += 2;
+x -= 1;
+x *= 3;
+x /= 2;
+x %= 4;
+
+// Increment and decrement
+i++;
+i--;
+
+// Assigning to object attributes
+obj.attr = 5;
+obj.attr += obj.other * 2;
+obj.inner.value = 1;
+counter.count++;
+
+// Calls used as statements
+reset();
+counter.increment(1);

@@ -1,4 +1,4 @@
-%{
+%{    
 #include <stdio.h>
 
 extern int yylex(void);
@@ -28,7 +28,24 @@ void yyerror(const char *message);
 %token LPAREN RPAREN LBRACE RBRACE LBRACKET RBRACKET SEMICOLON COMMA COLON
 %token INVALID
 
-/* Shared precedence declarations for Member 2's expression rules. */
+/*
+ * Operator precedence and associativity (owner: Member 2).
+ *
+ * The `expression` grammar below is deliberately ambiguous (e.g. 2 + 3 * 4
+ * has two parse trees). Instead of rewriting it into expr/term/factor
+ * levels, yacc resolves each shift/reduce conflict with this table :
+ *
+ *   - Lines are listed from LOWEST to HIGHEST precedence; an operator on a
+ *     later line binds tighter.  So 2 + 3 * 4 parses as 2 + (3 * 4).
+ *   - %left  : a - b - c  ==  (a - b) - c
+ *     %right : groups to the right (used for unary operators).
+ *   - UMINUS is a pseudo-token with no lexer rule. The unary-minus
+ *     production borrows its precedence with `%prec UMINUS`, so that
+ *     -a * b parses as (-a) * b, not -(a * b).
+ *
+ * Assignment is a statement (not an expression) in this language, so the
+ * ASSIGN line never takes part in a conflict; it is kept for Phase II.
+ */
 %right ASSIGN PLUS_ASSIGN MINUS_ASSIGN MULTIPLY_ASSIGN DIVIDE_ASSIGN MODULO_ASSIGN
 %left OR
 %left AND
@@ -43,17 +60,226 @@ void yyerror(const char *message);
 
 %%
 
-/* Member 2: Program / Declarations / Expressions / Precedence */
+/* ===================================================================== */
+/* Member 2: Program / Declarations / Expressions / Precedence           */
+/* Owner: Mostafa Samir                                                  */
+/* Docs:  docs/declarations_expressions.md                               */
+/* Tests: tests/valid/01-03, tests/invalid/syntax_errors_01-02           */
+/* ===================================================================== */
+/*
+ * INTERFACE CONTRACT - other sections depend on these names and shapes:
+ *
+ *   var_decl, assignment  Have NO trailing SEMICOLON. Member 3's
+ *                         `statement` adds it, and the `for (init; ; update)`
+ *                         header reuses both without one.
+ *   type                  Includes IDENTIFIER so class names work as types
+ *                         (Counter c = new Counter();).
+ *   lvalue                IDENTIFIER or member_access (Member 4), so
+ *                         obj.attr = 5; is a valid assignment.
+ *   primary               Only REFERENCES call (Member 1) and member_access,
+ *                         method_call, object_creation (Member 4); those
+ *                         owners write the actual rules.
+ *
+ * All list rules use LEFT recursion (list : item | list SEP item). Unlike
+ * top-down parsers an LALR parser like yacc handles left
+ * recursion natively and keeps the parse stack small.
+ */
+
+/* ---------------------------------------------------------------------
+ * program : the start symbol.
+ * A source file is any sequence (possibly empty) of top-level items.
+ *   e.g.  int x = 1;  function int f() { ... }  class C { ... }
+ * ------------------------------------------------------------------- */
 program
-    /* Temporary buildable rule; Member 2 replaces this with the program grammar. */
     : %empty
+    | program top_item
     ;
 
-/* Member 2 owns: type, declarations, expression, and their productions. */
+/* A top-level item: a statement, a function definition or a class. */
+top_item
+    : statement             /* Member 3 */
+    | function_decl         /* Member 1 */
+    | class_decl            /* Member 4 */
+    ;
+
+/* ---------------------------------------------------------------------
+ * type : the five built-in types, or a class name.
+ *   int  float  char  string  bool  Counter
+ * A class name is just an IDENTIFIER; whether that class exists is a
+ * semantic check for Phase II. There is no conflict with statements
+ * that start with an IDENTIFIER (x = 1; f();): yacc tells them apart by
+ * the NEXT token (IDENTIFIER here, versus = ( . ++ there).
+ * ------------------------------------------------------------------- */
+type
+    : INT
+    | FLOAT_TYPE
+    | CHAR_TYPE
+    | STRING_TYPE
+    | BOOL_TYPE
+    | IDENTIFIER            /* class name, e.g. Counter c; */
+    ;
+
+/* ---------------------------------------------------------------------
+ * var_decl : variable or constant declaration (NO trailing semicolon).
+ *   int a;                     single variable
+ *   float x = 1.5, y, z = 2;   several, each optionally initialized
+ *   const int LIMIT = 10;      constant: exactly one name, value required
+ * ------------------------------------------------------------------- */
+var_decl
+    : type declarator_list
+    | CONST type IDENTIFIER ASSIGN expression
+    ;
+
+/* Comma-separated declarators: a, b = 2, c */
+declarator_list
+    : declarator
+    | declarator_list COMMA declarator
+    ;
+
+/* One declared name, with an optional initializer expression. */
+declarator
+    : IDENTIFIER
+    | IDENTIFIER ASSIGN expression
+    ;
+
+/* ---------------------------------------------------------------------
+ * lvalue : anything that may appear on the left of an assignment.
+ *   x          plain variable
+ *   obj.attr   object attribute (also this.attr, a.b.c)
+ * ------------------------------------------------------------------- */
+lvalue
+    : IDENTIFIER
+    | member_access         /* Member 4 */
+    ;
+
+/* Simple and compound assignment operators: =  +=  -=  *=  /=  %= */
+assign_op
+    : ASSIGN
+    | PLUS_ASSIGN
+    | MINUS_ASSIGN
+    | MULTIPLY_ASSIGN
+    | DIVIDE_ASSIGN
+    | MODULO_ASSIGN
+    ;
+
+/* ---------------------------------------------------------------------
+ * assignment : an assignment statement (NO trailing semicolon).
+ *   x = a + 1     x += 2     obj.count *= 3     i++     i--
+ * Increment/decrement are statements only (postfix), not expressions,
+ * which keeps expressions free of side effects and conflict-free.
+ * ------------------------------------------------------------------- */
+assignment
+    : lvalue assign_op expression
+    | lvalue INCREMENT
+    | lvalue DECREMENT
+    ;
+
+/* ---------------------------------------------------------------------
+ * expression : arithmetic, relational and logical expressions.
+ *
+ * Written in the short, ambiguous form; every binary-operator conflict
+ * is resolved by the %left/%right table at the top of the file.
+ * Precedence, lowest to highest:
+ *     ||   &&   == !=   < <= > >=   + -   * / %   unary ! -
+ * Parentheses override precedence: (a + b) * c.
+ * ------------------------------------------------------------------- */
+expression
+    /* logical */
+    : expression OR expression
+    | expression AND expression
+    /* equality */
+    | expression EQUAL expression
+    | expression NOT_EQUAL expression
+    /* relational */
+    | expression LESS expression
+    | expression LESS_EQUAL expression
+    | expression GREATER expression
+    | expression GREATER_EQUAL expression
+    /* additive */
+    | expression PLUS expression
+    | expression MINUS expression
+    /* multiplicative */
+    | expression MULTIPLY expression
+    | expression DIVIDE expression
+    | expression MODULO expression
+    /* unary */
+    | NOT expression
+    | MINUS expression %prec UMINUS     /* (-a) * b, not -(a * b) */
+    /* grouping and operands */
+    | LPAREN expression RPAREN
+    | primary
+    ;
+
+/* ---------------------------------------------------------------------
+ * primary : the operands of an expression.
+ *   42   3.5   'c'   "text"   true   x   this
+ *   f(a, b)   obj.attr   obj.m(a)   new Counter(1)
+ * ------------------------------------------------------------------- */
+primary
+    : INTEGER_LITERAL
+    | FLOAT_LITERAL
+    | CHARACTER_LITERAL
+    | STRING_LITERAL
+    | BOOLEAN_LITERAL
+    | IDENTIFIER
+    | THIS
+    | call                  /* Member 1: f(a, b)      */
+    | member_access         /* Member 4: obj.attr     */
+    | method_call           /* Member 4: obj.m(a)     */
+    | object_creation       /* Member 4: new C(a)     */
+    ;
 
 /* Member 3 owns: statement, statement_list, block, and control flow. */
 
 /* Member 4 owns: functions, classes, objects, and member access. */
+
+/* ===================================================================== */
+/* TEMPORARY STUBS - minimal versions of rules Member 2's section       */
+/* references, so this branch builds and its tests run on their own.     */
+/* MERGE RULE: when an owner's real rules arrive, DELETE the matching    */
+/* stub below. Bison merges repeated rules, so a forgotten stub shows    */
+/* up as reduce/reduce conflicts.                                        */
+/* ===================================================================== */
+statement                                       /* stub: Member 3 */
+    : var_decl SEMICOLON
+    | assignment SEMICOLON
+    | call SEMICOLON
+    | method_call SEMICOLON
+    ;
+
+function_decl                                   /* stub: Member 1 */
+    : FUNCTION type IDENTIFIER LPAREN RPAREN LBRACE RBRACE
+    ;
+
+call                                            /* stub: Member 1 */
+    : IDENTIFIER LPAREN args RPAREN
+    ;
+
+args                                            /* stub: Member 1 */
+    : %empty
+    | arg_list
+    ;
+
+arg_list                                        /* stub: Member 1 */
+    : expression
+    | arg_list COMMA expression
+    ;
+
+class_decl                                      /* stub: Member 4 */
+    : CLASS IDENTIFIER LBRACE RBRACE
+    ;
+
+member_access                                   /* stub: Member 4 */
+    : primary DOT IDENTIFIER
+    ;
+
+method_call                                     /* stub: Member 4 */
+    : primary DOT IDENTIFIER LPAREN args RPAREN
+    ;
+
+object_creation                                 /* stub: Member 4 */
+    : NEW IDENTIFIER LPAREN args RPAREN
+    ;
 
 %%
 
