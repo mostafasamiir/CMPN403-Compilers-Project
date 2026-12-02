@@ -1,0 +1,16 @@
+// ==========================================================
+// Test:     syntax_errors_05_classes  (Member 4)
+// Expect:   "line 16: syntax error" (exit code 1)
+// Error:    dot operator with no attribute or method name after it
+// Note:     one error per file; the parser stops at the first
+//           error until error recovery is added in Phase II
+// ==========================================================
+
+class Box {                  // valid class and objects before the error
+    int size;
+    function int get() { return this.size; }
+}
+Box b = new Box();
+b.size = 3;
+
+int s = b.;

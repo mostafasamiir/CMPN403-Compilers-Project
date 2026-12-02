@@ -1,0 +1,78 @@
+// ==========================================================
+// Test:     08_functions  (Member 4)
+// Expect:   parses successfully (exit code 0)
+// Covers:   functions with and without a return type, zero /
+//           one / many parameters, class-typed parameters and
+//           return types, return with and without a value,
+//           return inside control flow, calls as statements and
+//           inside expressions, nested calls, recursion
+// ==========================================================
+
+// no parameters, returns a value
+function int zero() {
+    return 0;
+}
+
+// one parameter
+function int square(int n) {
+    return n * n;
+}
+
+// several parameters of different types
+function float average(int a, int b, float weight) {
+    float result = (a + b) * weight / 2;
+    return result;
+}
+
+// no return type: the function returns nothing
+function reset() {
+    total = 0;
+}
+
+// return without a value, and return inside an if
+function log(string message, bool enabled) {
+    if (!enabled) then {
+        return;
+    }
+    print(message);
+}
+
+// empty body
+function nothing() { }
+
+// class-typed parameter and class-typed return type
+function Counter makeCounter(Counter base, int start) {
+    Counter c = new Counter(start);
+    c.value += base.value;
+    return c;
+}
+
+// recursion, and return inside loops and switch
+function int factorial(int n) {
+    if (n <= 1) then return 1;
+    return n * factorial(n - 1);
+}
+
+function int findFirst(int limit) {
+    for (int i = 0; i < limit; i++) {
+        switch (i % 3) {
+            case 0: return i;
+            default: continue;
+        }
+    }
+    while (true) {
+        return -1;
+    }
+}
+
+// calls used as statements
+reset();
+log("start", true);
+nothing();
+
+// calls inside expressions and as arguments
+int total = square(3) + zero();
+float avg = average(1, 2, 0.5) * 2;
+int nested = square(square(2));
+bool big = factorial(5) > 100 && !(findFirst(10) == -1);
+total = average(square(2), total + 1, 1.5);
