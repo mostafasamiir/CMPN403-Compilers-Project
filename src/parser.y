@@ -103,7 +103,8 @@ program
 
 /* A top-level item: a statement, a function definition or a class. */
 top_item
-    : statement             /* Member 3 */
+    : var_decl SEMICOLON    /* global declaration */
+    | statement             /* Member 3 */
     | function_decl         /* Member 1 */
     | class_decl            /* Member 4 */
     ;
@@ -238,15 +239,18 @@ primary
 /* ===================================================================== */
 /* Member 3: Statements / Blocks / Control Flow                          */
 /* Owner: Amira El Wakeel                                                */
-/* Tests: tests/valid/04-07, tests/invalid/syntax_errors_03              */
+/* Docs:  docs/control_flow_blocks.md                                    */
+/* Tests: tests/valid/04-07, tests/invalid/syntax_errors_03, 08          */
 /* ===================================================================== */
+
 /* ---------------------------------------------------------------------
  * statement : one statement of the language.
- *   int x = 5;      x = x + 1;      f(1);      obj.m();      { ... }
+ *   x = x + 1;      f(1);      obj.m();      { ... }      if, loops ...
+ * Declarations are NOT statements: inside a block they may only come at
+ * the start (see block), and at the top level they are a top_item.
  * ------------------------------------------------------------------- */
 statement
-    : var_decl SEMICOLON
-    | assignment SEMICOLON
+    : assignment SEMICOLON
     | call SEMICOLON
     | method_call SEMICOLON
     | block
@@ -261,19 +265,40 @@ statement
     ;
 
 /* ---------------------------------------------------------------------
- * statement_list : zero or more statements, one after another.
+ * statement_list : one or more statements, one after another.
  * ------------------------------------------------------------------- */
 statement_list
-    : %empty
+    : statement
     | statement_list statement
     ;
 
 /* ---------------------------------------------------------------------
- * block : statements inside { }. Blocks can be nested, and each block
- * is a new scope:   { int x = 1; { int y = 2; } }
+ * declaration_list : one or more declarations, one after another.
+ *   int x = 1;  float y;  const int MAX = 5;
+ * ------------------------------------------------------------------- */
+declaration_list
+    : var_decl SEMICOLON
+    | declaration_list var_decl SEMICOLON
+    ;
+
+/* ---------------------------------------------------------------------
+ * block : { declarations first, then statements }.
+ * Blocks can be nested, and each block is a new scope.
+ *   { }                                  empty block
+ *   { int x = 1; }                       declarations only
+ *   { x = 2; }                           statements only
+ *   { int x = 1; x = x + 1; { int y; } } declarations, then statements
+ * A declaration AFTER a statement is a syntax error:
+ *   { x = 1; int y = 2; }
+ * Both lists are one-or-more (not empty) so yacc never has to guess
+ * where the declarations end: with an empty list, `{ Counter c; }` and
+ * `{ c = 1; }` would give a shift/reduce conflict on the IDENTIFIER.
  * ------------------------------------------------------------------- */
 block
-    : LBRACE statement_list RBRACE
+    : LBRACE RBRACE
+    | LBRACE declaration_list RBRACE
+    | LBRACE statement_list RBRACE
+    | LBRACE declaration_list statement_list RBRACE
     ;
 
 /* ---------------------------------------------------------------------
@@ -340,9 +365,12 @@ case_list
     | case_list case_item
     ;
 
-/* one "case value:" or "default:", followed by its statements */
+/* one "case value:" or "default:", followed by its statements
+ * (a case may have no statements:  case 3: case 4: x = 1; break;) */
 case_item
-    : CASE expression COLON statement_list
+    : CASE expression COLON
+    | CASE expression COLON statement_list
+    | DEFAULT COLON
     | DEFAULT COLON statement_list
     ;
 

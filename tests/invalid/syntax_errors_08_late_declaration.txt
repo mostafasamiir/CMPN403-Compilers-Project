@@ -1,0 +1,15 @@
+// ==========================================================
+// Test:     syntax_errors_08_late_declaration  (Member 3)
+// Expect:   "line 14: syntax error" (exit code 1)
+// Error:    a declaration after a statement inside a block;
+//           declarations must come at the START of a block
+// Note:     one error per file; the parser stops at the first
+//           error until error recovery is added in Phase II
+// ==========================================================
+
+int x = 5;
+{
+    int first = 1;       // valid: declaration at the start
+    first = first + 1;   // valid: statement after the declarations
+    int late = 2;
+}
