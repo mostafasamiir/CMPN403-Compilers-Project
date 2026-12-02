@@ -1,0 +1,50 @@
+// ==========================================================
+// Test:     04_if_else  (Member 3)
+// Expect:   parses successfully (exit code 0)
+// Covers:   if-then, if-then-else, nested if, else-if chain,
+//           dangling else, conditions with && || !
+// ==========================================================
+
+int x = 5;
+int y = 0;
+
+// if-then
+if (x > 0) then {
+    y = 1;
+}
+
+// if-then-else
+if (x == 0) then {
+    y = 1;
+} else {
+    y = 2;
+}
+
+// body without braces
+if (x != 0) then y = 3;
+
+// nested if inside if
+if (x > 0) then {
+    if (y > 0) then {
+        y = y + 1;
+    } else {
+        y = 0;
+    }
+}
+
+// else-if chain
+if (x < 0) then {
+    y = -1;
+} else if (x == 0) then {
+    y = 0;
+} else {
+    y = 1;
+}
+
+// dangling else: the else belongs to the NEAREST if
+if (x > 0) then if (y > 0) then x = 1; else x = 2;
+
+// logical conditions
+if (x > 0 && y > 0 || !(x == y)) then {
+    x++;
+}

@@ -1,0 +1,43 @@
+// ==========================================================
+// Test:     06_switch  (Member 3)
+// Expect:   parses successfully (exit code 0)
+// Covers:   switch with case and default, break inside cases,
+//           several statements per case, empty switch, switch
+//           inside a loop
+// ==========================================================
+
+int day = 3;
+int hours = 0;
+
+switch (day) {
+    case 1:
+        hours = 8;
+        break;
+    case 2:
+        hours = 6;
+        hours += 1;
+        break;
+    case 3:
+    case 4:
+        hours = 4;
+        break;
+    default:
+        hours = 0;
+}
+
+// switch on an expression
+switch (day % 2) {
+    case 0: hours = 2; break;
+    default: hours = 1;
+}
+
+// empty switch
+switch (day) { }
+
+// switch inside a loop
+for (int i = 0; i < 5; i++) {
+    switch (i) {
+        case 0: continue;
+        default: day = i;
+    }
+}

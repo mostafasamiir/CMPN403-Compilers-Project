@@ -1,0 +1,40 @@
+// ==========================================================
+// Test:     07_blocks_scopes  (Member 3)
+// Expect:   parses successfully (exit code 0)
+// Covers:   blocks, nested blocks (nested scopes), declarations
+//           at the start of a block, empty blocks
+// ==========================================================
+
+int x = 1;
+
+// a block with declarations at its start
+{
+    int y = 2;
+    float z = 1.5;
+    x = x + y;
+}
+
+// nested blocks: each one is a new scope
+{
+    int a = 1;
+    {
+        int b = 2;
+        {
+            int c = 3;
+            a = a + b + c;
+        }
+        b = a;
+    }
+}
+
+// empty blocks
+{ }
+{ { } }
+
+// the same name declared again in an inner scope
+{
+    int x = 10;
+    {
+        int x = 20;
+    }
+}
