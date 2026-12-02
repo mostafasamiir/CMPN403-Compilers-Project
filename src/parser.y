@@ -101,7 +101,8 @@ program
     | program top_item
     ;
 
-/* A top-level item: a statement, a function definition or a class. */
+/* A top-level item: a declaration, a statement, a function definition
+ * or a class. */
 top_item
     : var_decl SEMICOLON    /* global declaration */
     | statement             /* Member 3 */

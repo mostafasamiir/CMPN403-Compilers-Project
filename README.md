@@ -38,8 +38,11 @@ Project/
 │   ├── valid/               # programs that MUST parse successfully
 │   └── invalid/             # programs that MUST produce syntax errors
 ├── docs/
-│   ├── language_spec.md     # language syntax
-│   └── tokens.md            # token list + descriptions
+│   ├── language_spec.md              # language syntax
+│   ├── tokens.md                     # token list + descriptions
+│   ├── declarations_expressions.md   # Member 2's section
+│   ├── control_flow_blocks.md        # Member 3's section
+│   └── functions_classes.md          # Member 4's section
 ├── Makefile                 # build (Linux / WSL)
 ├── build.bat                # build (Windows)
 ├── run_tests.bat            # run parser on all test files
