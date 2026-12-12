@@ -13,6 +13,8 @@ We design and build our own programming language using **Lex (Flex)** and **Yacc
 | **Phase I** (current) | Week 11 | Lexer (`lexer.l`) and parser (`parser.y`) that accept the whole language and reject invalid syntax |
 | **Phase II** | Week 14 | Symbol table, quadruples, syntax error handler, semantic analyzer |
 
+Phase II task ownership is listed in [`WORKLOAD_PHASE2.md`](WORKLOAD_PHASE2.md).
+
 ## Language Features (Phase I)
 
 - Variable and constant declarations
