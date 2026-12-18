@@ -18,10 +18,18 @@ $(PARSER_C) $(PARSER_H) &: src/parser.y
 $(LEXER_C): src/lexer.l $(PARSER_H)
 	$(FLEX) -o $(LEXER_C) src/lexer.l
 
-$(TARGET): $(PARSER_C) $(LEXER_C)
-	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C)
+$(TARGET): $(PARSER_C) $(LEXER_C) src/compiler.c src/compiler.h
+	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C) src/compiler.c
 
-test: $(TARGET)
+infrastructure_test: tests/phase2/infrastructure.c src/compiler.c src/compiler.h
+	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/infrastructure.c src/compiler.c
+
+test: $(TARGET) infrastructure_test
+	./infrastructure_test
+	@set -eu; report=$$(./$(TARGET) tests/phase2/recovery.txt 2>&1 || test $$? -eq 1); \
+	for pattern in "line 1: syntax error" "line 3: syntax error" "line 4: syntax error" "Syntax errors: 3"; do \
+		echo "$$report" | grep -F "$$pattern"; \
+	done
 	@set -eu; \
 	for file in tests/valid/*.txt; do \
 		if ./$(TARGET) < "$$file"; then echo "PASS (valid): $$file"; \
@@ -29,8 +37,8 @@ test: $(TARGET)
 	done; \
 	for file in tests/invalid/*.txt; do \
 		if ./$(TARGET) < "$$file"; then echo "FAIL (invalid): $$file"; exit 1; \
-		else echo "PASS (invalid): $$file"; fi; \
+		else test $$? -eq 1; echo "PASS (invalid): $$file"; fi; \
 	done
 
 clean:
-	rm -f $(PARSER_C) $(PARSER_H) $(LEXER_C) $(TARGET)
+	rm -f $(PARSER_C) $(PARSER_H) $(LEXER_C) $(TARGET) infrastructure_test
