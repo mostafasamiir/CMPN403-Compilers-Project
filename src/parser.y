@@ -2,9 +2,18 @@
 #include <stdio.h>
 
 extern int yylex(void);
-extern int yylineno;
+extern int brace_depth;
+extern FILE *yyin;
+extern int yylex_destroy(void);
 void yyerror(const char *message);
 %}
+
+%code requires {
+#include "compiler.h"
+}
+
+%locations
+%define parse.error verbose
 
 %union {
     long integer;
@@ -110,9 +119,20 @@ program
  * or a class. */
 top_item
     : var_decl SEMICOLON    /* global declaration */
+    | error recovery_boundary
+      {
+          /* Keep discarding nested statements until the outer block closes. */
+          if (brace_depth > 0) YYERROR;
+          yyerrok;
+      }
     | statement             /* Member 3 */
     | function_decl         /* Member 4 */
     | class_decl            /* Member 4 */
+    ;
+
+recovery_boundary
+    : SEMICOLON
+    | RBRACE
     ;
 
 /* ---------------------------------------------------------------------
@@ -558,10 +578,30 @@ method_call
 
 void yyerror(const char *message)
 {
-    fprintf(stderr, "line %d: %s\n", yylineno, message);
+    /* The lexer already explained an INVALID token. */
+    if (yychar != INVALID) syntax_error(yylloc.first_line, message);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
-    return yyparse() == 0 ? 0 : 1;
+    if (argc > 2) {
+        fprintf(stderr, "Usage: %s [source-file]\n", argv[0]);
+        return 2;
+    }
+    if (argc == 2) {
+        yyin = fopen(argv[1], "r");
+        if (!yyin) {
+            perror(argv[1]);
+            return 2;
+        }
+    }
+
+    int status = yyparse();
+    /* Recovery can finish parsing even when the input was invalid. */
+    int failed = status || syntax_count() || semantic_count();
+    print_report(stdout);
+    if (argc == 2) fclose(yyin);
+    yylex_destroy();
+    compiler_cleanup();
+    return failed ? 1 : 0;
 }

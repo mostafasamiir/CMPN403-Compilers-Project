@@ -1,4 +1,4 @@
-%option noyywrap yylineno nodefault noinput nounput
+%option noyywrap yylineno nodefault noinput nounput never-interactive
 
 %{
 #include <stdio.h>
@@ -9,18 +9,12 @@
 /* Line where the current block comment started, so an unterminated
    comment is reported where it was opened, not at the end of the file. */
 static int comment_start_line = 0;
+int brace_depth = 0;  /* Only braces outside strings and comments count. */
 
-static char *copy_lexeme(const char *text, size_t length)
-{
-    char *copy = (char *)malloc(length + 1);
-    if (copy == NULL) {
-        fprintf(stderr, "line %d: out of memory while reading token\n", yylineno);
-        exit(EXIT_FAILURE);
-    }
-    memcpy(copy, text, length);
-    copy[length] = '\0';
-    return copy;
-}
+#include "compiler.h"
+
+/* Bison keeps the line of each token even after reading ahead. */
+#define YY_USER_ACTION yylloc.first_line = yylloc.last_line = yylineno;
 %}
 
 DIGIT       [0-9]
@@ -92,8 +86,8 @@ STRING      \"([^\\"\n]|{ESCAPE})*\"
 
 "("             return LPAREN;
 ")"             return RPAREN;
-"{"             return LBRACE;
-"}"             return RBRACE;
+"{"             { ++brace_depth; return LBRACE; }
+"}"             { if (brace_depth) --brace_depth; return RBRACE; }
 "["             return LBRACKET;
 "]"             return RBRACKET;
 ";"             return SEMICOLON;
@@ -102,17 +96,17 @@ STRING      \"([^\\"\n]|{ESCAPE})*\"
 
 {FLOAT}         { yylval.real = strtod(yytext, NULL); return FLOAT_LITERAL; }
 {INTEGER}       { yylval.integer = strtol(yytext, NULL, 10); return INTEGER_LITERAL; }
-{CHARACTER}     { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return CHARACTER_LITERAL; }
-{STRING}        { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return STRING_LITERAL; }
+{CHARACTER}     { yylval.text = save_text(yytext); return CHARACTER_LITERAL; }
+{STRING}        { yylval.text = save_text(yytext); return STRING_LITERAL; }
 \"([^\\"\n]|{ESCAPE}|\\.)*\"  {
-                    fprintf(stderr, "line %d: invalid escape sequence in string\n", yylineno);
+                    syntax_error(yylineno, "invalid escape sequence in string");
                     return INVALID;
                 }
 \"([^\\"\n]|{ESCAPE})*  {
-                    fprintf(stderr, "line %d: unterminated string\n", yylineno);
+                    syntax_error(yylineno, "unterminated string");
                     return INVALID;
                 }
-{IDENTIFIER}    { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return IDENTIFIER; }
+{IDENTIFIER}    { yylval.text = save_text(yytext); return IDENTIFIER; }
 
 "//"[^\n]*     ;
 "/*"            { comment_start_line = yylineno; BEGIN(COMMENT); }
@@ -121,15 +115,18 @@ STRING      \"([^\\"\n]|{ESCAPE})*\"
 <COMMENT>"*"    ;
 <COMMENT>\n     ;
 <COMMENT><<EOF>> {
-                    fprintf(stderr, "line %d: unterminated block comment\n", comment_start_line);
-                    yylineno = comment_start_line;   /* parser error points here too */
+                    syntax_error(comment_start_line, "unterminated block comment");
+                    yylloc.first_line = comment_start_line;
                     BEGIN(INITIAL);
                     return INVALID;
                  }
 
+<<EOF>>         { yylloc.first_line = yylloc.last_line = yylineno; return 0; }
 [ \t\r\n]+     ;
 .               {
-                    fprintf(stderr, "line %d: invalid character '%s'\n", yylineno, yytext);
+                    char message[64];
+                    snprintf(message, sizeof message, "invalid character '%s'", yytext);
+                    syntax_error(yylineno, message);
                     return INVALID;
                 }
 
