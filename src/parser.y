@@ -351,8 +351,8 @@ statement
     | repeat_stmt
     | for_stmt
     | switch_stmt
-    | BREAK SEMICOLON
-    | CONTINUE SEMICOLON
+    | BREAK SEMICOLON       { break_statement(@1.first_line); }
+    | CONTINUE SEMICOLON    { continue_statement(@1.first_line); }
     | return_stmt           /* added by Member 4: return x;  return; */
     ;
 
@@ -420,7 +420,9 @@ if_head
  *   while (i < 10) { i++; }
  * ------------------------------------------------------------------- */
 while_stmt
-    : WHILE LPAREN expression RPAREN statement
+    : WHILE                         { while_begin(); }
+      LPAREN expression RPAREN      { while_test(@4.first_line, $4); }
+      statement                     { while_end(); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -429,7 +431,11 @@ while_stmt
  *   repeat { i--; } until (i == 0);
  * ------------------------------------------------------------------- */
 repeat_stmt
-    : REPEAT statement UNTIL LPAREN expression RPAREN SEMICOLON
+    : REPEAT                        { repeat_begin(); }
+      statement
+      UNTIL                         { repeat_until(); }
+      LPAREN expression RPAREN SEMICOLON
+                                    { repeat_end(@7.first_line, $7); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -441,7 +447,11 @@ repeat_stmt
  * rules, which have no semicolon of their own.
  * ------------------------------------------------------------------- */
 for_stmt
-    : FOR LPAREN for_start SEMICOLON expression SEMICOLON assignment RPAREN statement
+    : FOR LPAREN                    { for_begin(); }
+      for_start SEMICOLON           { for_condition(); }
+      expression SEMICOLON          { for_step(@7.first_line, $7); }
+      assignment RPAREN             { for_body(); }
+      statement                     { for_end(); }
     ;
 
 for_start
