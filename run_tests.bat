@@ -11,6 +11,10 @@ gcc -Wall -Wextra -std=c11 -Isrc -o infrastructure_test.exe tests\phase2\infrast
 if errorlevel 1 goto :build_failed
 .\infrastructure_test.exe
 if errorlevel 1 goto :tests_failed
+gcc -Wall -Wextra -std=gnu11 -Isrc -o types_test.exe tests\phase2\types.c src\types.c src\compiler.c
+if errorlevel 1 goto :build_failed
+.\types_test.exe 2>nul
+if errorlevel 1 goto :tests_failed
 set "report=%TEMP%\compiler-test-%RANDOM%.txt"
 .\compiler.exe tests\phase2\recovery.txt >"%report%" 2>&1
 if not "!errorlevel!"=="1" goto :tests_failed
