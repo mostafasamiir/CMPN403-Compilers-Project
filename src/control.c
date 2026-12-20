@@ -1,3 +1,5 @@
+/* Blocks, scopes and control flow (owner: Amira).
+ * Quadruples and checks are described in docs/control_flow_blocks.md. */
 #include "control.h"
 #include <stdlib.h>
 #include <string.h>
@@ -68,7 +70,7 @@ static void check_condition(int line, const char *construct, Expr cond)
     semantic_error(line, message);
 }
 
-/* ================= Blocks and scopes ================= */
+/* ---- Blocks and scopes ------------------------------------------ */
 
 void open_block(void)
 {
@@ -92,7 +94,7 @@ void reset_control(void)
     reuse_scope = false;
 }
 
-/* ================= if-then-else =================
+/* ---- if-then-else -----------------------------------------------
  *       cond
  *       (JF, cond, -, Lelse)
  *       then-part
@@ -123,7 +125,7 @@ void if_end(void)
     pop();
 }
 
-/* ================= while =================
+/* ---- while ------------------------------------------------------
  *   Lstart:
  *       cond
  *       (JF, cond, -, Lend)
@@ -155,7 +157,7 @@ void while_end(void)
     pop();
 }
 
-/* ================= repeat-until =================
+/* ---- repeat-until -----------------------------------------------
  *   Lstart:
  *       body
  *   Lcheck:
@@ -184,7 +186,7 @@ void repeat_end(int line, Expr cond)
     pop();
 }
 
-/* ================= for =================
+/* ---- for --------------------------------------------------------
  * The step is written before the body in the source, so the code jumps
  * over it the first time:
  *       start                   int i = 0
@@ -237,7 +239,7 @@ void for_end(void)
     pop();
 }
 
-/* ================= switch =================
+/* ---- switch -----------------------------------------------------
  * Each case compares the value, and jumps to the next case's test if
  * it is not equal. A case body that does not end with `break` falls
  * through into the next case's body, skipping that case's test:
@@ -323,7 +325,7 @@ void switch_end(void)
     pop();
 }
 
-/* ================= break and continue ================= */
+/* ---- break and continue ----------------------------------------- */
 
 void break_statement(int line)
 {
