@@ -406,8 +406,13 @@ block_open
  * %nonassoc lines at the top of the file).
  * ------------------------------------------------------------------- */
 if_stmt
-    : IF LPAREN expression RPAREN THEN statement %prec LOWER_THAN_ELSE
-    | IF LPAREN expression RPAREN THEN statement ELSE statement
+    : if_head statement %prec LOWER_THAN_ELSE        { if_end(); }
+    | if_head statement ELSE { if_else(); } statement { if_end(); }
+    ;
+
+/* `if (cond) then`: test the condition before the then-part is read. */
+if_head
+    : IF LPAREN expression RPAREN THEN   { if_test(@3.first_line, $3); }
     ;
 
 /* ---------------------------------------------------------------------
