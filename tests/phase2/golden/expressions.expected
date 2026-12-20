@@ -19,8 +19,9 @@ Quadruples
 (||, $t6, $t8, $t9)
 (=, $t9, -, ok)
 (NEG, a, -, $t10)
-(*, $t10, 2.5, $t11)
-(=, $t11, -, f)
+(INTTOFLOAT, $t10, -, $t11)
+(*, $t11, 2.5, $t12)
+(=, $t12, -, f)
 Symbol table
 ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 1 a variable int 0 2 1 1 0 0 -

@@ -46,6 +46,7 @@ Anything else is a type error. `string + string` is not allowed.
 
 - **Use `check_assignment`, `check_binary` and `check_unary` in grammar actions.** They report one semantic error when the rule fails, and return the result to pass upward.
 - `type_assignable`, `type_binary` and `type_unary` give the same answers without reporting. Use them when you only want to ask.
+- **After a check passes, call `convert_to(value, target_type)`** (in `semantics.h`) before using the value. When an `int` goes where a `float` is needed, it emits `(INTTOFLOAT, value, -, $tN)` and returns the float temporary; otherwise it returns the value unchanged. Expressions and stores already do this; calls, returns and field stores should too.
 - `type_named("Counter")` turns a type written in the source into a `Type`: a built-in keyword or a visible class, otherwise `TYPE_ERROR` (the caller reports "unknown type").
 - `type_of_symbol(s)` uses the bound `class_type` first, then the built-in type name. For functions and methods with no return type, pass `NULL` to `insert_symbol`. It stores `"-"`, which resolves to `TYPE_VOID`. The internal label `"void"` also works for these symbols. This lets the checker report an error for `int x = reset();` when `reset` returns nothing.
 
@@ -75,5 +76,4 @@ line 25: semantic error: type mismatch in assignment to 'x': expected int, got s
 
 ## Not decided yet (for the kickoff)
 
-- Whether `int → float` should also emit a conversion quadruple. This is the brief's bonus; the rule already allows the assignment, so only the emitted code would change.
 - Whether `if`/`while` conditions must be `bool`, or whether a number is accepted. Amira's call; `type_equal(cond.type, type_of(TYPE_BOOL))` checks it.

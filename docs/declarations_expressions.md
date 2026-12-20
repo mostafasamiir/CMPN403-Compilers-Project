@@ -177,7 +177,10 @@ Each operator is emitted into a new temporary when its rule is reduced, so the o
 | `-a` | `(NEG, a, -, $tN)` |
 | `!a` | `(NOT, a, -, $tN)` |
 | `x += e` (also `-= *= /= %=`) | `(+, x, e, x)` |
-| `x++` / `x--` | `(+, x, 1, x)` / `(-, x, 1, x)` |
+| `x++` / `x--` | `(+, x, 1, x)` / `(-, x, 1, x)`; `1.0` for a `float` |
+| an `int` `a` used as a `float` (bonus) | `(INTTOFLOAT, a, -, $tN)`, then `$tN` is used instead of `a` |
+
+**Conversion (bonus):** an `int` operand meeting a `float` in arithmetic or a comparison, or an `int` stored in a `float`, is converted first. Literals are converted too (`(INTTOFLOAT, 2, -, $t1)`), as in the lectures' unoptimized intermediate code. `convert_to` in `semantics.h` does it, so calls, returns and field stores can reuse it.
 
 Example, `x = a + b * c;`:
 
@@ -206,6 +209,7 @@ Both test runners also check the compiler's exit code. A nonzero syntax or seman
 | `failed_stores.txt` | rejected writes, uninitialized updates, temporary numbering after errors, float precision |
 | `chars.txt` | `char` declarations, copies and comparisons; `char` rejected in arithmetic, `++` and as `int` or `string` |
 | `unread.txt` | variables only ever assigned stay in the table and get the unused warning; `x++` and `x += e` count as reads |
+| `conversions.txt` | `INTTOFLOAT` in stores, mixed arithmetic and comparisons, compound assignment and `float` `++`; none for `int` only |
 
 ### Waiting on other sections
 

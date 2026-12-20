@@ -1,0 +1,11 @@
+// int to float: an int that meets a float is converted first (INTTOFLOAT)
+int i = 3;
+float f = i;
+float g = 2;
+float sum = f + i;
+float half = (i + 1) / 2.0;
+bool more = i < g;
+bool same = sum == 3;
+g += i;
+g++;
+int n = i + 1;
