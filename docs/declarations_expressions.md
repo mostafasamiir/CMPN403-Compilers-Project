@@ -163,7 +163,7 @@ The grammar actions in this section call [`src/semantics.c`](../src/semantics.c)
 | Never read (warning) | `int unused = 5;` | `warning: variable 'unused' is declared but never used` |
 
 - **Errors are reported once.** An expression that already failed is passed on as "error" and causes no further messages.
-- **Unused variables are a warning.** They're printed but not counted, so they don't make the run fail. Only reads count as uses, so a variable that is only ever assigned is still reported.
+- **Unused variables are a warning.** They're printed but not counted, so they don't make the run fail. Only reads count as uses, so a variable that is only ever assigned is still reported. `x++` and `x += e` read the old value, so they count as uses.
 - **Initialization is checked in source order:** a variable counts as set once any earlier line assigns it, even inside an `if`. Path-by-path checking needs Amira's control flow.
 
 ### Quadruples
@@ -202,6 +202,8 @@ Example, `x = a + b * c;`:
 | `assignments.txt` | compound assignments, `++`/`--`, `int` to `float`, constants |
 | `semantic_errors.txt` | one of each error above, reported once each, plus the resulting table |
 | `failed_stores.txt` | rejected writes, uninitialized updates, temporary numbering after errors, float precision |
+| `chars.txt` | `char` declarations, copies and comparisons; `char` rejected in arithmetic, `++` and as `int` or `string` |
+| `unread.txt` | variables only ever assigned stay in the table and get the unused warning; `x++` and `x += e` count as reads |
 
 ### Waiting on other sections
 

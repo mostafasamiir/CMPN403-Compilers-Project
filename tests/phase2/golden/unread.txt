@@ -1,0 +1,12 @@
+// written but never read: stays in the table and gets the unused warning
+int total;
+total = 5;
+total = 7;
+float ratio = 0.5;
+ratio = 1;
+int steps = 0;
+steps++;
+int sum = 0;
+sum += 2;
+int seen = 3;
+int copy = seen;

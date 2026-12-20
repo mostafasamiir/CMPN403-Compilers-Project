@@ -1,0 +1,29 @@
+line 8: semantic error: type mismatch in initializer of 'code': expected int, got char
+line 9: semantic error: operator '+' cannot be applied to char and int
+line 10: semantic error: type mismatch in initializer of 'word': expected string, got char
+line 11: semantic error: operator '++' cannot be applied to char
+line 6: warning: variable 'ordered' is declared but never used
+line 7: warning: variable 'same' is declared but never used
+line 8: warning: variable 'code' is declared but never used
+line 9: warning: variable 'next' is declared but never used
+line 10: warning: variable 'word' is declared but never used
+Syntax errors: 0
+Semantic errors: 4
+Quadruples (incomplete)
+(=, 'a', -, first)
+(=, 'z', -, last)
+(=, first, -, grade)
+(<, first, last, $t1)
+(=, $t1, -, ordered)
+(==, grade, 'a', $t2)
+(=, $t2, -, same)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 first variable char 0 2 1 1 0 0 -
+2 last variable char 0 3 1 1 0 0 -
+3 grade variable char 0 4 1 1 0 0 -
+4 ordered variable bool 0 6 1 0 0 0 -
+5 same variable bool 0 7 1 0 0 0 -
+6 code variable int 0 8 0 0 0 0 -
+7 next variable char 0 9 0 0 0 0 -
+8 word variable string 0 10 0 0 0 0 -
