@@ -11,6 +11,13 @@ void yyerror(const char *message);
 
 %code requires {
 #include "compiler.h"
+#include "semantics.h"   /* types.h: Type, Expr, Target */
+}
+
+%code {
+/* Type of the declaration being read, for each name in `int a, b = 2;`
+ * (set in var_decl before its declarators are reduced). */
+static Type declaring;
 }
 
 %locations
@@ -26,7 +33,19 @@ void yyerror(const char *message);
     double real;
     int boolean;
     char *text;
+    Type type;              /* type                          */
+    Expr expr;              /* expression, primary, ...      */
+    Target target;          /* lvalue                        */
+    QuadMark mark;
+    const char *op;         /* assign_op: "=", "+=", ...     */
 }
+
+%type <type> type
+%type <expr> expression primary call member_access method_call object_creation
+%type <target> lvalue
+%type <op> assign_op
+%type <mark> rhs_start
+%destructor { discard_quads_since($$); } rhs_start
 
 /* Keep these names synchronized with docs/tokens.md and src/lexer.l. */
 %token INT "int" FLOAT_TYPE "float" CHAR_TYPE "char" STRING_TYPE "string"
@@ -89,7 +108,7 @@ void yyerror(const char *message);
 %nonassoc LOWER_THAN_ELSE
 %nonassoc ELSE
 
-%start program
+%start translation_unit
 
 %%
 
@@ -121,8 +140,15 @@ void yyerror(const char *message);
  */
 
 /* ---------------------------------------------------------------------
- * program : the start symbol.
- * A source file is any sequence (possibly empty) of top-level items.
+ * translation_unit : the start symbol, the whole source file.
+ * Once every item is read, warn about variables that are never read.
+ * ------------------------------------------------------------------- */
+translation_unit
+    : program               { report_unused(); }
+    ;
+
+/* ---------------------------------------------------------------------
+ * program : any sequence (possibly empty) of top-level items.
  *   e.g.  int x = 1;  function int f() { ... }  class C { ... }
  * ------------------------------------------------------------------- */
 program
@@ -153,18 +179,18 @@ recovery_boundary
 /* ---------------------------------------------------------------------
  * type : the five built-in types, or a class name.
  *   int  float  char  string  bool  Counter
- * A class name is just an IDENTIFIER; whether that class exists is a
- * semantic check for Phase II. There is no conflict with statements
- * that start with an IDENTIFIER (x = 1; f();): yacc tells them apart by
- * the NEXT token (IDENTIFIER here, versus = ( . ++ there).
+ * A class name is just an IDENTIFIER; an unknown one is reported here.
+ * There is no conflict with statements that start with an IDENTIFIER
+ * (x = 1; f();): yacc tells them apart by the NEXT token (IDENTIFIER
+ * here, versus = ( . ++ there).
  * ------------------------------------------------------------------- */
 type
-    : INT
-    | FLOAT_TYPE
-    | CHAR_TYPE
-    | STRING_TYPE
-    | BOOL_TYPE
-    | IDENTIFIER            /* class name, e.g. Counter c; */
+    : INT                   { $$ = type_of(TYPE_INT); }
+    | FLOAT_TYPE            { $$ = type_of(TYPE_FLOAT); }
+    | CHAR_TYPE             { $$ = type_of(TYPE_CHAR); }
+    | STRING_TYPE           { $$ = type_of(TYPE_STRING); }
+    | BOOL_TYPE             { $$ = type_of(TYPE_BOOL); }
+    | IDENTIFIER            { $$ = declared_type($1, @1.first_line); }  /* Counter c; */
     ;
 
 /* ---------------------------------------------------------------------
@@ -174,8 +200,15 @@ type
  *   const int LIMIT = 10;      constant: exactly one name, value required
  * ------------------------------------------------------------------- */
 var_decl
-    : type declarator_list
-    | CONST type IDENTIFIER ASSIGN expression
+    : type { declaring = $1; } declarator_list
+    | CONST type IDENTIFIER ASSIGN rhs_start expression
+        { if (!declare_variable($3, $2, true, &$6, @3.first_line)) discard_quads_since($5); }
+    ;
+
+/* Keep earlier declarators when only one initializer fails. The destructor
+ * also discards partial expressions popped during syntax recovery. */
+rhs_start
+    : %empty { $$ = mark_quads(); }
     ;
 
 /* Comma-separated declarators: a, b = 2, c */
@@ -184,10 +217,14 @@ declarator_list
     | declarator_list COMMA declarator
     ;
 
-/* One declared name, with an optional initializer expression. */
+/* One declared name, with an optional initializer expression. The
+ * initializer is read before the name exists, so `int x = x;` refers
+ * to an outer x (or reports it undeclared). */
 declarator
     : IDENTIFIER
-    | IDENTIFIER ASSIGN expression
+        { declare_variable($1, declaring, false, NULL, @1.first_line); }
+    | IDENTIFIER ASSIGN rhs_start expression
+        { if (!declare_variable($1, declaring, false, &$4, @1.first_line)) discard_quads_since($3); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -196,18 +233,19 @@ declarator
  *   obj.attr   object attribute (also this.attr, a.b.c)
  * ------------------------------------------------------------------- */
 lvalue
-    : IDENTIFIER
-    | member_access         /* Member 4 */
+    : IDENTIFIER            { $$ = write_target($1, @1.first_line); }
+    | member_access         /* Member 4 resolves the field: stub until then */
+        { $$ = (Target){type_error(), NULL, NULL, NULL}; }
     ;
 
 /* Simple and compound assignment operators: =  +=  -=  *=  /=  %= */
 assign_op
-    : ASSIGN
-    | PLUS_ASSIGN
-    | MINUS_ASSIGN
-    | MULTIPLY_ASSIGN
-    | DIVIDE_ASSIGN
-    | MODULO_ASSIGN
+    : ASSIGN                { $$ = "="; }
+    | PLUS_ASSIGN           { $$ = "+="; }
+    | MINUS_ASSIGN          { $$ = "-="; }
+    | MULTIPLY_ASSIGN       { $$ = "*="; }
+    | DIVIDE_ASSIGN         { $$ = "/="; }
+    | MODULO_ASSIGN         { $$ = "%="; }
     ;
 
 /* ---------------------------------------------------------------------
@@ -217,9 +255,10 @@ assign_op
  * which keeps expressions free of side effects and conflict-free.
  * ------------------------------------------------------------------- */
 assignment
-    : lvalue assign_op expression
-    | lvalue INCREMENT
-    | lvalue DECREMENT
+    : lvalue assign_op rhs_start expression
+        { if (!assign(@2.first_line, $1, $2, $4)) discard_quads_since($3); }
+    | lvalue INCREMENT              { update(@2.first_line, $1, "++"); }
+    | lvalue DECREMENT              { update(@2.first_line, $1, "--"); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -230,31 +269,40 @@ assignment
  * Precedence, lowest to highest:
  *     ||   &&   == !=   < <= > >=   + -   * / %   unary ! -
  * Parentheses override precedence: (a + b) * c.
+ *
+ * Each operator is type-checked and emitted into a new temporary when
+ * it is reduced, so the quadruples come out in precedence order:
+ *   x = a + b * c   ->   (*, b, c, $t1)  (+, a, $t1, $t2)  (=, $t2, -, x)
  * ------------------------------------------------------------------- */
 expression
     /* logical */
-    : expression OR expression
-    | expression AND expression
+    : expression OR expression      { $$ = binary_expr(@2.first_line, "||", $1, $3); }
+    | expression AND expression     { $$ = binary_expr(@2.first_line, "&&", $1, $3); }
     /* equality */
-    | expression EQUAL expression
+    | expression EQUAL expression   { $$ = binary_expr(@2.first_line, "==", $1, $3); }
     | expression NOT_EQUAL expression
+                                    { $$ = binary_expr(@2.first_line, "!=", $1, $3); }
     /* relational */
-    | expression LESS expression
+    | expression LESS expression    { $$ = binary_expr(@2.first_line, "<", $1, $3); }
     | expression LESS_EQUAL expression
-    | expression GREATER expression
+                                    { $$ = binary_expr(@2.first_line, "<=", $1, $3); }
+    | expression GREATER expression { $$ = binary_expr(@2.first_line, ">", $1, $3); }
     | expression GREATER_EQUAL expression
+                                    { $$ = binary_expr(@2.first_line, ">=", $1, $3); }
     /* additive */
-    | expression PLUS expression
-    | expression MINUS expression
+    | expression PLUS expression    { $$ = binary_expr(@2.first_line, "+", $1, $3); }
+    | expression MINUS expression   { $$ = binary_expr(@2.first_line, "-", $1, $3); }
     /* multiplicative */
     | expression MULTIPLY expression
-    | expression DIVIDE expression
-    | expression MODULO expression
+                                    { $$ = binary_expr(@2.first_line, "*", $1, $3); }
+    | expression DIVIDE expression  { $$ = binary_expr(@2.first_line, "/", $1, $3); }
+    | expression MODULO expression  { $$ = binary_expr(@2.first_line, "%", $1, $3); }
     /* unary */
-    | NOT expression
-    | MINUS expression %prec UMINUS     /* (-a) * b, not -(a * b) */
+    | NOT expression                { $$ = unary_expr(@1.first_line, "!", $2); }
+    | MINUS expression %prec UMINUS /* (-a) * b, not -(a * b) */
+                                    { $$ = unary_expr(@1.first_line, "-", $2); }
     /* grouping and operands */
-    | LPAREN expression RPAREN
+    | LPAREN expression RPAREN      { $$ = $2; }
     | primary
     ;
 
@@ -262,15 +310,16 @@ expression
  * primary : the operands of an expression.
  *   42   3.5   'c'   "text"   true   x   this
  *   f(a, b)   obj.attr   obj.m(a)   new Counter(1)
+ * Reading a name marks it used and requires it to have a value.
  * ------------------------------------------------------------------- */
 primary
-    : INTEGER_LITERAL
-    | FLOAT_LITERAL
-    | CHARACTER_LITERAL
-    | STRING_LITERAL
-    | BOOLEAN_LITERAL
-    | IDENTIFIER
-    | THIS
+    : INTEGER_LITERAL       { $$ = int_literal($1); }
+    | FLOAT_LITERAL         { $$ = float_literal($1); }
+    | CHARACTER_LITERAL     { $$ = literal(TYPE_CHAR, $1); }
+    | STRING_LITERAL        { $$ = literal(TYPE_STRING, $1); }
+    | BOOLEAN_LITERAL       { $$ = literal(TYPE_BOOL, $1 ? "true" : "false"); }
+    | IDENTIFIER            { $$ = read_variable($1, @1.first_line); }
+    | THIS                  { $$ = unresolved(); }  /* Member 4 */
     | call                  /* Member 4: f(a, b)      */
     | member_access         /* Member 4: obj.attr     */
     | method_call           /* Member 4: obj.m(a)     */
@@ -494,6 +543,7 @@ return_stmt
  * ------------------------------------------------------------------- */
 call
     : IDENTIFIER LPAREN args RPAREN
+        { $$ = unresolved(); }  /* stub (Member 2): Member 4 types the call */
     ;
 
 /* args : zero or more arguments. Shared by call, method_call and
@@ -565,6 +615,7 @@ constructor_decl
  * ------------------------------------------------------------------- */
 object_creation
     : NEW IDENTIFIER LPAREN args RPAREN
+        { $$ = unresolved(); }  /* stub (Member 2): Member 4 types the object */
     ;
 
 /* ---------------------------------------------------------------------
@@ -576,6 +627,7 @@ object_creation
  * ------------------------------------------------------------------- */
 member_access
     : primary DOT IDENTIFIER
+        { $$ = unresolved(); }  /* stub (Member 2): Member 4 resolves the field */
     ;
 
 /* ---------------------------------------------------------------------
@@ -587,6 +639,7 @@ member_access
  * ------------------------------------------------------------------- */
 method_call
     : primary DOT IDENTIFIER LPAREN args RPAREN
+        { $$ = unresolved(); }  /* stub (Member 2): Member 4 types the call */
     ;
 
 %%

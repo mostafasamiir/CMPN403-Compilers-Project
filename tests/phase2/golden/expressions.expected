@@ -1,0 +1,31 @@
+line 6: warning: variable 'ok' is declared but never used
+line 7: warning: variable 'f' is declared but never used
+Syntax errors: 0
+Semantic errors: 0
+Quadruples
+(=, 1, -, a)
+(=, 2, -, b)
+(=, 3, -, c)
+(*, b, c, $t1)
+(+, a, $t1, $t2)
+(=, $t2, -, x)
+(+, a, b, $t3)
+(*, $t3, c, $t4)
+(=, $t4, -, x)
+(>, x, a, $t5)
+(NOT, $t5, -, $t6)
+(<=, b, c, $t7)
+(&&, $t7, true, $t8)
+(||, $t6, $t8, $t9)
+(=, $t9, -, ok)
+(NEG, a, -, $t10)
+(*, $t10, 2.5, $t11)
+(=, $t11, -, f)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 a variable int 0 2 1 1 0 0 -
+2 b variable int 0 2 1 1 0 0 -
+3 c variable int 0 2 1 1 0 0 -
+4 x variable int 0 3 1 1 0 0 -
+5 ok variable bool 0 6 1 0 0 0 -
+6 f variable float 0 7 1 0 0 0 -

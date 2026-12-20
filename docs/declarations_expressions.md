@@ -124,9 +124,11 @@ While the sections were being written, the bottom of `parser.y` had a **TEMPORAR
 
 | File | Expected | What it checks |
 |---|---|---|
-| `valid/01_declarations.txt` | exit 0 | all types, multiple declarators, constants, class-typed variables |
-| `valid/02_expressions.txt` | exit 0 | every operator, precedence, unary operators, parentheses, all literals, calls and member access in expressions |
-| `valid/03_assignment.txt` | exit 0 | `=` and compound operators, `++`/`--`, attribute assignment, call statements |
+| `valid/01_declarations.txt` | no syntax errors | all types, multiple declarators, constants, class-typed variables |
+| `valid/02_expressions.txt` | no syntax errors | every operator, precedence, unary operators, parentheses, all literals, calls and member access in expressions |
+| `valid/03_assignment.txt` | no syntax errors | `=` and compound operators, `++`/`--`, attribute assignment, call statements |
+
+The `valid/` files were written for Phase I and test syntax only. They use names they never declare (`r`, `x`, `obj`), so they now also report semantic errors; the runners check only that they have no syntax errors.
 | `invalid/syntax_errors_01_declarations.txt` | `line 10: syntax error, unexpected ;, expecting =`, exit 1 | `const` without a value |
 | `invalid/syntax_errors_02_expressions.txt` | `line 10: syntax error, unexpected ;`, exit 1 | missing right operand |
 
@@ -142,6 +144,67 @@ run_tests.bat      # Windows
 
 ---
 
-## 6. Phase II notes
-- Every production here will get a semantic action that builds quadruples (for example `expression PLUS expression → ADD t1, t2, t3`).
-- Semantic checks that belong here: redeclaration in the same scope, type compatibility in `assignment` and initializers, use before initialization, assigning to a `const`, and checking that a class used as a `type` exists.
+## 6. Phase II: checks and quadruples
+
+The grammar actions in this section call [`src/semantics.c`](../src/semantics.c), which uses the type rules in [`types.md`](types.md).
+
+### Semantic checks
+
+| Check | Example | Message |
+|---|---|---|
+| Declared twice in the same scope | `int a; int a;` | `'a' is already declared in this scope` |
+| Unknown class used as a type | `Missing obj;` | `unknown type 'Missing'` |
+| Initializer or assignment of the wrong type | `int n = "hi";` | `type mismatch in initializer of 'n': expected int, got string` |
+| Operator applied to the wrong types | `"a" * 2` | `operator '*' cannot be applied to string and int` |
+| Name never declared | `w = 3;` | `undeclared variable 'w'` |
+| Read before any value is stored | `int u; int v = u + 1;` | `variable 'u' is used before being initialized` |
+| Writing a constant (bonus) | `const int C = 1; C = 2;` | `cannot assign to constant 'C'` |
+| Function or class used as a value | `x = f;` (f is a function) | `'f' is not a variable` |
+| Never read (warning) | `int unused = 5;` | `warning: variable 'unused' is declared but never used` |
+
+- **Errors are reported once.** An expression that already failed is passed on as "error" and causes no further messages.
+- **Unused variables are a warning.** They're printed but not counted, so they don't make the run fail. Only reads count as uses, so a variable that is only ever assigned is still reported.
+- **Initialization is checked in source order:** a variable counts as set once any earlier line assigns it, even inside an `if`. Path-by-path checking needs Amira's control flow.
+
+### Quadruples
+
+Each operator is emitted into a new temporary when its rule is reduced, so the order follows precedence.
+
+| Source | Quadruples |
+|---|---|
+| `int x = e;` / `x = e;` | `(=, e, -, x)` |
+| `a + b` (also `- * / %`, `< <= > >= == !=`, `&& \|\|`) | `(+, a, b, $tN)` |
+| `-a` | `(NEG, a, -, $tN)` |
+| `!a` | `(NOT, a, -, $tN)` |
+| `x += e` (also `-= *= /= %=`) | `(+, x, e, x)` |
+| `x++` / `x--` | `(+, x, 1, x)` / `(-, x, 1, x)` |
+
+Example, `x = a + b * c;`:
+
+```text
+(*, b, c, $t1)
+(+, a, $t1, $t2)
+(=, $t2, -, x)
+```
+
+- **Failed assignments and initializers** discard their temporary calculations and leave the destination's initialization flag unchanged. In a comma-separated declaration, earlier valid initializers keep their instructions. Pending call and member checks still count as a value for initialization until their actions are implemented.
+- **Float operands** use enough significant digits to preserve the value read by the lexer.
+- **Shadowed names:** a name declared again in an inner scope appears as `x#7` (its symbol ID), so the two stay distinct.
+- **`&&` and `||`** are emitted as plain operators; they don't short-circuit.
+
+### Tests
+
+[`tests/phase2/golden/`](../tests/phase2/golden) holds programs with their exact expected output: diagnostics, quadruples and symbol table.
+
+| File | Checks |
+|---|---|
+| `expressions.txt` | precedence, parentheses, unary and logical operators, temporaries, unused warnings |
+| `assignments.txt` | compound assignments, `++`/`--`, `int` to `float`, constants |
+| `semantic_errors.txt` | one of each error above, reported once each, plus the resulting table |
+| `failed_stores.txt` | rejected writes, uninitialized updates, temporary numbering after errors, float precision |
+
+### Waiting on other sections
+
+- **Calls, member access, method calls, `new` and `this` (Ali):** these return an "unresolved" result for now, which causes no errors. When Ali types them, assignments and expressions using them are checked automatically.
+- **Parameters and classes (Ali):** until he registers them, parameters read as undeclared and class names as unknown types.
+- **Block scopes (Amira):** until blocks open their own scope, a name declared again in an inner block (or in two separate blocks) is reported as a duplicate.

@@ -1,0 +1,10 @@
+int u;
+u = 1.5 + 2;
+u++;
+u += 1 + 2;
+int a = 2 + 3, b = (a + 1) * "x", c = a + 4;
+missing = 2 * c;
+const int n = 2 + 3;
+n = 3 + 4;
+float f = 1234567.89;
+u = c + n;

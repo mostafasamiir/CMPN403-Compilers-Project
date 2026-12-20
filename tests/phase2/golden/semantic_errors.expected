@@ -1,0 +1,35 @@
+line 3: semantic error: 'a' is already declared in this scope
+line 5: semantic error: type mismatch in initializer of 'n': expected int, got string
+line 6: semantic error: operator '*' cannot be applied to string and int
+line 8: semantic error: type mismatch in initializer of 'k': expected int, got float
+line 10: semantic error: variable 'u' is used before being initialized
+line 11: semantic error: undeclared variable 'w'
+line 13: semantic error: cannot assign to constant 'C'
+line 14: semantic error: unknown type 'Missing'
+line 15: semantic error: operator '&&' cannot be applied to int and bool
+line 5: warning: variable 'n' is declared but never used
+line 6: warning: variable 'm' is declared but never used
+line 8: warning: variable 'k' is declared but never used
+line 10: warning: variable 'v' is declared but never used
+line 12: warning: constant 'C' is declared but never used
+line 15: warning: variable 'flag' is declared but never used
+Syntax errors: 0
+Semantic errors: 9
+Quadruples (incomplete)
+(=, 1, -, a)
+(=, "hi", -, s)
+(=, 1.5, -, f)
+(=, 1, -, C)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 a variable int 0 2 1 1 0 0 -
+2 s variable string 0 4 1 1 0 0 -
+3 n variable int 0 5 0 0 0 0 -
+4 m variable int 0 6 0 0 0 0 -
+5 f variable float 0 7 1 1 0 0 -
+6 k variable int 0 8 0 0 0 0 -
+7 u variable int 0 9 0 1 0 0 -
+8 v variable int 0 10 0 0 0 0 -
+9 C constant int 0 12 1 0 0 0 -
+10 obj variable <error> 0 14 0 0 0 0 -
+11 flag variable bool 0 15 0 0 0 0 -

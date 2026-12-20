@@ -34,6 +34,7 @@ typedef struct {
 typedef struct {
     Type type;
     const char *place;
+    bool deferred; /* unimplemented call/member action, no diagnostic */
 } Expr;
 
 /* Something that can be assigned to.

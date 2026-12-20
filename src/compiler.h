@@ -31,7 +31,7 @@ typedef struct Quad {
     struct Quad *next;
 } Quad;
 
-/* All returned pointers live until compiler_cleanup(). */
+/* Returned pointers live until compiler_cleanup(), except discarded quads. */
 char *save_text(const char *text);
 Scope *current_scope(void);
 Scope *enter_scope(void);
@@ -42,6 +42,12 @@ Symbol *lookup(const char *name);
 Symbol *insert_symbol(const char *name, SymbolKind kind, const char *type, int line);
 
 const Quad *first_quad(void);
+typedef struct {
+    Quad *tail;
+    unsigned temps;
+} QuadMark;
+QuadMark mark_quads(void);
+void discard_quads_since(QuadMark mark);
 Quad *emit(const char *op, const char *arg1, const char *arg2, const char *result);
 const char *new_temp(void);
 const char *new_label(void);

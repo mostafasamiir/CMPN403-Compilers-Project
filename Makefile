@@ -18,8 +18,8 @@ $(PARSER_C) $(PARSER_H) &: src/parser.y
 $(LEXER_C): src/lexer.l $(PARSER_H)
 	$(FLEX) -o $(LEXER_C) src/lexer.l
 
-$(TARGET): $(PARSER_C) $(LEXER_C) src/compiler.c src/compiler.h src/types.c src/types.h
-	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C) src/compiler.c src/types.c
+$(TARGET): $(PARSER_C) $(LEXER_C) src/compiler.c src/compiler.h src/types.c src/types.h src/semantics.c src/semantics.h
+	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C) src/compiler.c src/types.c src/semantics.c
 
 infrastructure_test: tests/phase2/infrastructure.c src/compiler.c src/compiler.h
 	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/infrastructure.c src/compiler.c
@@ -36,13 +36,19 @@ test: $(TARGET) infrastructure_test types_test
 	done
 	@set -eu; \
 	for file in tests/valid/*.txt; do \
-		if ./$(TARGET) < "$$file"; then echo "PASS (valid): $$file"; \
+		if ./$(TARGET) < "$$file" 2>/dev/null | grep -qF "Syntax errors: 0"; then echo "PASS (valid): $$file"; \
 		else echo "FAIL (valid): $$file"; exit 1; fi; \
 	done; \
 	for file in tests/invalid/*.txt; do \
 		if ./$(TARGET) < "$$file"; then echo "FAIL (invalid): $$file"; exit 1; \
 		else test $$? -eq 1; echo "PASS (invalid): $$file"; fi; \
-	done
+	done; \
+	for file in tests/phase2/golden/*.txt; do \
+		./$(TARGET) "$$file" > golden.out 2>&1 || true; \
+		if diff --strip-trailing-cr -u "$${file%.txt}.expected" golden.out; then echo "PASS (golden): $$file"; \
+		else echo "FAIL (golden): $$file"; rm -f golden.out; exit 1; fi; \
+	done; \
+	rm -f golden.out
 
 clean:
 	rm -f $(PARSER_C) $(PARSER_H) $(LEXER_C) $(TARGET) infrastructure_test types_test
