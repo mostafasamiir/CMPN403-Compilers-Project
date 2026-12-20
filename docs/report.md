@@ -17,12 +17,12 @@ Cairo University, Faculty of Engineering. Languages and Compilers (CMP(N)403).
 
 We designed a small statically typed, C-like language with classes, and built a compiler for it with Flex and Bison. The compiler reads one source file and prints the four outputs the brief asks for:
 
-1. **Syntax errors**, with line numbers. After an error the parser recovers and keeps going, so one run reports several errors.
+1. **Syntax errors**, with line numbers. The parser can resume at a top-level boundary and report several errors in one run.
 2. **Semantic errors**, such as undeclared names, type mismatches and writes to constants.
 3. **Quadruples** `(op, arg1, arg2, result)`, the intermediate code for the program.
-4. **The symbol table**, listing every name with its kind, type, scope and usage.
+4. **The symbol table**, listing registered symbols with their kind, type, scope and usage.
 
-The language has:
+The grammar accepts the following constructs.
 - **Types:** `int`, `float`, `char`, `string`, `bool` and class types.
 - **Declarations:** variables and constants.
 - **Expressions:** arithmetic, comparison and logical.
@@ -31,6 +31,8 @@ The language has:
 - **Functions and classes:** functions, and classes with attributes, methods and constructors.
 
 The full syntax is in [`language_spec.md`](language_spec.md).
+
+**Current implementation.** The compiler checks declarations, assignments and expressions and generates quadruples for them. The parser accepts blocks and control flow, but block scope entry and exit and control-flow jumps are still pending. Function and class registration, call checks and member access also await integration. A program can therefore pass syntax checks while producing incomplete code or diagnostics about names that the compiler has yet to register.
 
 ### Example
 
@@ -87,7 +89,7 @@ The rejected assignment on line 5 produces no quadruples, and the header says `(
 | C (GNU C11) | | Semantic modules: symbol table, quadruples, types, checks |
 | GNU Make / `build.bat` | | Build on Linux / Windows |
 | `make test` / `run_tests.bat` | | Test runners on Linux / Windows |
-| Git and GitHub | | Version control; every change merged through a reviewed pull request |
+| Git and GitHub | | Version control and pull requests |
 
 > `TODO(Adam)`: confirm the Linux versions of Flex, Bison and GCC used for the final build.
 
@@ -108,11 +110,15 @@ The rejected assignment on line 5 produces no quadruples, and the header says `(
 ## 3. Building and running
 
 ```text
-make                      # Linux: build ./compiler
-build.bat                 # Windows: build compiler.exe
+# Linux
+make
+./compiler program.txt
+./compiler < program.txt
 
-./compiler program.txt    # compile a file
-./compiler < program.txt  # or read standard input
+# Windows PowerShell
+.\build.bat
+.\compiler.exe program.txt
+Get-Content -Raw program.txt | .\compiler.exe
 ```
 
 Diagnostics go to standard error and the report to standard output. The exit code is **0** for a program with no errors, **1** if there is any lexical, syntax or semantic error, and **2** if the file can't be opened or the command line is wrong. Warnings don't change the exit code.
@@ -121,7 +127,7 @@ Diagnostics go to standard error and the report to standard output. The exit cod
 
 ## 4. Tokens
 
-The lexer returns these tokens to the parser. The names are the ones in `src/lexer.l` and `src/parser.y`; [`tokens.md`](tokens.md) is kept in sync with them.
+The lexer returns 62 distinct named tokens, including `INVALID`. The keywords `true` and `false` share one token, `BOOLEAN_LITERAL`. See [`tokens.md`](tokens.md) for the associated values.
 
 ### Keywords
 
@@ -188,23 +194,31 @@ Whitespace and comments (`// ...` and `/* ... */`) are skipped.
 
 ## 5. Symbol table
 
-Every name declared in the program gets one row, and rows are kept after their scope closes, so the printed table shows the whole program.
+Each successful insertion creates a row. A duplicate declaration in the same scope leaves the original row intact. The symbol table retains rows after a scope closes. The table below describes the storage format, including fields reserved for functions and classes.
 
 | Column | Meaning |
 |---|---|
 | ID | Unique symbol number, in declaration order |
 | Name | The name as written |
 | Kind | `variable`, `constant`, `parameter`, `function`, `class`, `attribute`, `method`, `object` or `constructor` |
-| Type | `int`, `float`, `char`, `string`, `bool`, a class name, or `<error>` if the declared type doesn't exist |
+| Type | A built-in type, a class name, `<error>` for an unknown type, or `-` when no type was supplied |
 | Scope | ID of the scope it was declared in; `0` is the global scope |
 | Line | Source line of the declaration |
-| Initialized | `1` once a value has been stored in it |
-| Used | `1` once its value has been read |
+| Initialized | `1` after an accepted initializer or assignment, including a pending call or member result |
+| Used | `1` after a read attempt, including an uninitialized read, compound assignment or update |
 | Owner | For an attribute, method or constructor: the ID of its class, else `0` |
 | Members | For a class: the ID of the scope holding its members, else `0` |
 | Signature | For a function, method or constructor: its parameter types, else `-` |
 
-Lookup starts in the innermost scope and moves outward, so an inner declaration hides an outer one with the same name.
+Lookup starts in the innermost active scope and moves outward. The [infrastructure test](../tests/phase2/infrastructure.c) exercises this behavior directly.
+
+In [`unread.txt`](../tests/phase2/golden/unread.txt), two writes to `total` leave `Used` at 0 and trigger an unused-variable warning. The increment `steps++` reads the previous value, so `steps` has both flags set.
+
+```text
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 total variable int 0 2 1 0 0 0 -
+3 steps variable int 0 7 1 1 0 0 -
+```
 
 > `TODO(Adam)`: check this table against `compiler.c`.
 > `TODO(Ali)`: add a real example showing a class, its attributes and methods, with Owner, Members and Signature filled in.
@@ -216,7 +230,7 @@ Lookup starts in the innermost scope and moves outward, so an inner declaration 
 Each quadruple is `(op, arg1, arg2, result)`.
 - **Empty operand:** written `-`.
 - **Temporaries and labels:** `$t1, $t2, ...` and `$L1, $L2, ...`. The `$` keeps them apart from user names.
-- **Literals:** written as in the source, e.g. `2`, `2.0`, `'a'`, `"hi"`, `true`.
+- **Literal operands** preserve quoted text. The compiler formats numbers by value, so `007` becomes `7`, `.25` becomes `0.25` and `2e4` becomes `20000.0`.
 - **Shadowed names:** a name declared again in an inner scope is written `name#ID` (its symbol ID), so the two stay distinct.
 
 ### Declarations, assignments and expressions
@@ -256,7 +270,7 @@ Operators are emitted when the parser reduces them, so the order follows precede
 (=, $t2, -, x)
 ```
 
-A statement that fails a semantic check emits nothing, including the code for its right-hand side, and the report then says `Quadruples (incomplete)`.
+When an initializer or assignment fails a semantic check, the compiler discards its right-hand side calculations and leaves the destination's initialization flag unchanged. Earlier valid declarators in the same statement keep their instructions. The report marks the quadruples as incomplete.
 
 ### Control flow
 
@@ -280,7 +294,7 @@ A statement that fails a semantic check emits nothing, including the code for it
 | Declared twice in the same scope | `int a; int a;` | `'a' is already declared in this scope` |
 | Unknown class used as a type | `Missing obj;` | `unknown type 'Missing'` |
 | Initializer of the wrong type | `int n = "hi";` | `type mismatch in initializer of 'n': expected int, got string` |
-| Assignment of the wrong type | `n = 1.5;` | `type mismatch in assignment to 'n': expected int, got float` |
+| Assignment of the wrong type | `int n; n = 1.5;` | `type mismatch in assignment to 'n': expected int, got float` |
 | Operator on the wrong types | `"a" * 2` | `operator '*' cannot be applied to string and int` |
 | Name never declared | `w = 3;` | `undeclared variable 'w'` |
 | Read before any value is stored | `int u; int v = u + 1;` | `variable 'u' is used before being initialized` |
@@ -294,7 +308,7 @@ Type rules:
 - `<` `<=` `>` `>=` need two numbers or two `char`s. `==` and `!=` need two numbers or two values of the same type.
 - `&&`, `||` and `!` need `bool`.
 
-Each mistake is reported once. An expression that already failed is passed on silently, so it doesn't cause a chain of follow-up errors. Full rules: [`types.md`](types.md) and [`declarations_expressions.md`](declarations_expressions.md).
+The compiler tracks initialization in source order, so an assignment inside a conditional can mark a variable initialized even when that branch might never run. A failed operand suppresses follow-up type errors in the enclosing expression. See [`types.md`](types.md) and [`declarations_expressions.md`](declarations_expressions.md).
 
 ### Scopes and control flow
 
@@ -313,7 +327,15 @@ line 13: syntax error, unexpected {, expecting then
 line 1: syntax error, unexpected identifier, expecting ; (near 'y')
 ```
 
-After a syntax error, the parser skips to the next `;` or `}` and carries on (panic-mode recovery with Bison's `error` token), so one run reports several errors.
+The parser uses Bison's `error` token to resume after a `;` or `}` at brace depth zero. Inside a block it skips past inner semicolons until the outer block closes. If the file ends first, parsing stops.
+
+In [`recovery.txt`](../tests/phase2/recovery.txt), the compiler reports syntax errors on lines 1, 3 and 4. It skips `x = 2;` inside the damaged block on line 3 and emits both valid declarations, including the one after the final error.
+
+```text
+Quadruples (incomplete)
+(=, 1, -, valid)
+(=, 3, -, after)
+```
 
 > `TODO(Adam)`: check this, and add recovery inside blocks if it changes.
 
@@ -322,6 +344,8 @@ After a syntax error, the parser skips to the next `;` or `}` and carries on (pa
 ## 8. Classes and objects
 
 ### Supported syntax
+
+This example demonstrates parsing. The current build reports zero syntax errors and three semantic errors. It treats `start` as undeclared, reads `value` before initialization and reports `Counter` as an unknown type. Recheck the example after constructor parameters, class members and class types are registered.
 
 ```text
 class Counter {
@@ -375,7 +399,7 @@ Full syntax: [`functions_classes.md`](functions_classes.md).
 | Folder | What it holds | Checked by |
 |---|---|---|
 | `tests/valid/` | Phase I programs with no syntax errors | no syntax errors reported |
-| `tests/invalid/` | One syntax or lexical error per file | exit code 1 |
+| `tests/invalid/` | Programs with syntax or lexical errors | exit code 1 |
 | `tests/phase2/recovery.txt` | Several syntax errors in one file | every error reported with its line |
 | `tests/phase2/golden/` | Programs with their exact expected output | output and exit code match exactly |
 | `tests/phase2/*.c` | Module tests for the shared storage and the type rules | all checks pass |
@@ -383,12 +407,18 @@ Full syntax: [`functions_classes.md`](functions_classes.md).
 The golden tests for declarations and expressions cover:
 - precedence and temporaries (`expressions`);
 - compound assignments (`assignments`);
-- every semantic error once (`semantic_errors`);
+- duplicate declarations, type errors, invalid reads and constant writes (`semantic_errors`);
 - rejected writes (`failed_stores`);
 - `char` (`chars`);
 - variables written but never read (`unread`).
 
-Run every test with `make test` (Linux) or `run_tests.bat` (Windows).
+Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). For a file-based demonstration, run the compiler on these three inputs from the repository root.
+
+| Input | Syntax errors | Semantic errors | Exit code | What to inspect |
+|---|---:|---:|---:|---|
+| [`tests/phase2/golden/expressions.txt`](../tests/phase2/golden/expressions.txt) | 0 | 0 | 0 | Multiplication precedes addition. Unused-variable warnings allow success. |
+| [`tests/phase2/recovery.txt`](../tests/phase2/recovery.txt) | 3 | 0 | 1 | The symbol table retains `valid` and `after`. |
+| [`tests/phase2/golden/semantic_errors.txt`](../tests/phase2/golden/semantic_errors.txt) | 0 | 9 | 1 | The rejected initializer for `v` leaves its initialization flag at 0. |
 
 > `TODO(Amira, Ali)`: add a line for your golden tests.
 
@@ -399,8 +429,7 @@ Run every test with `make test` (Linux) or `run_tests.bat` (Windows).
 | Feature | Owner | Status |
 |---|---|---|
 | Error for assigning to a constant | Mostafa | Done |
-| Warning for variables never read | Mostafa | Done |
 | Constructors | Ali | Syntax done; `TODO(Ali)`: semantic actions |
-| `int` to `float` conversion quadruples | Mostafa | `TODO(Mostafa)` |
+| `int` to `float` conversion quadruples | Mostafa | Widening is accepted. `TODO(Mostafa)` Decide whether to emit a separate conversion instruction. |
 | Extra control-flow checks (e.g. `break` outside a loop, duplicate `case`) | Amira | `TODO(Amira)` |
 | Extra function and constructor checks | Ali | `TODO(Ali)` |
