@@ -9,10 +9,10 @@ if errorlevel 1 goto :build_failed
 
 gcc -Wall -Wextra -std=c11 -Isrc -o infrastructure_test.exe tests\phase2\infrastructure.c src\compiler.c
 if errorlevel 1 goto :build_failed
-infrastructure_test.exe
+.\infrastructure_test.exe
 if errorlevel 1 goto :tests_failed
 set "report=%TEMP%\compiler-test-%RANDOM%.txt"
-compiler.exe tests\phase2\recovery.txt >"%report%" 2>&1
+.\compiler.exe tests\phase2\recovery.txt >"%report%" 2>&1
 if not "!errorlevel!"=="1" goto :tests_failed
 for %%P in ("line 1: syntax error" "line 3: syntax error" "line 4: syntax error" "Syntax errors: 3") do (
     findstr /L /C:%%P "%report%" >nul || goto :tests_failed
