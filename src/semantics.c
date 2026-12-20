@@ -1,6 +1,7 @@
 /* Declarations, variables, assignments and expressions (owner: Mostafa).
  * Rules and quadruples are described in docs/types.md. */
 #include "semantics.h"
+#include "classes.h"
 #include <float.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -43,7 +44,7 @@ static const char *kind_word(SymbolKind kind)
 /* The operand used for a symbol in quadruples. The first declaration of
  * a name is written as the name; a later one that shadows it gets its
  * symbol ID as well (x#7), so shadowed names stay distinct. */
-static const char *symbol_place(const Symbol *s)
+const char *symbol_place(const Symbol *s)
 {
     for (const Symbol *t = first_symbol(); t && t != s; t = t->next)
         if (strcmp(t->name, s->name) == 0) {
@@ -102,8 +103,10 @@ bool declare_variable(const char *name, Type type, bool is_constant,
 
     char context[128];
     snprintf(context, sizeof context, "initializer of '%s'", name);
-    if (type_is_error(type) || type_is_error(init->type) || !init->place
-        || !check_assignment(line, type, init->type, context))
+    /* The type check comes first: a void call has no operand but must
+     * still be reported when its value is used. */
+    if (type_is_error(type) || type_is_error(init->type)
+        || !check_assignment(line, type, init->type, context) || !init->place)
         return false;
     emit("=", convert_to(*init, type).place, NULL, symbol_place(s));
     s->initialized = true;
@@ -213,9 +216,30 @@ Target write_target(const char *name, int line)
     return (Target){type_of_symbol(s), symbol_place(s), NULL, s};
 }
 
+/* Store `value` into a target. A field of an object (a target with a
+ * receiver) is written with SETFIELD; a variable with a plain assignment. */
+static void store_target(Target target, const char *value)
+{
+    if (target.receiver) emit_field_store(target.receiver, target.place, value);
+    else emit("=", value, NULL, target.place);
+}
+
+/* target = target op rhs. A field is loaded first and stored back after. */
+static void apply_to_target(Target target, const char *op, const char *rhs)
+{
+    if (!target.receiver) {
+        emit(op, target.place, rhs, target.place);
+        return;
+    }
+    const char *current = emit_field_load(target.receiver, target.place);
+    const char *result = new_temp();
+    emit(op, current, rhs, result);
+    emit_field_store(target.receiver, target.place, result);
+}
+
 bool assign(int line, Target target, const char *op, Expr value)
 {
-    /* The target already failed, or is a field still to be resolved. */
+    /* The target already failed (a missing variable or field). */
     if (type_is_error(target.type) || !target.symbol) return false;
 
     char context[128];
@@ -223,10 +247,11 @@ bool assign(int line, Target target, const char *op, Expr value)
 
     if (strcmp(op, "=") == 0) {
         if (value.deferred) target.symbol->initialized = true;
-        if (type_is_error(value.type) || !value.place
-            || !check_assignment(line, target.type, value.type, context))
+        if (type_is_error(value.type)
+            || !check_assignment(line, target.type, value.type, context)
+            || !value.place)
             return false;
-        emit("=", convert_to(value, target.type).place, NULL, target.place);
+        store_target(target, convert_to(value, target.type).place);
         target.symbol->initialized = true;
         return true;
     }
@@ -237,7 +262,7 @@ bool assign(int line, Target target, const char *op, Expr value)
     Type result = check_binary(line, operator_text, target.type, value.type);
     if (type_is_error(result) || !check_assignment(line, target.type, result, context))
         return false;
-    emit(operator_text, target.place, convert_to(value, target.type).place, target.place);
+    apply_to_target(target, operator_text, convert_to(value, target.type).place);
     return true;
 }
 
@@ -251,8 +276,8 @@ void update(int line, Target target, const char *op)
     }
     /* The 1 is generated here, not written in the source, so a float
      * target gets it as a float directly. */
-    emit(op[0] == '+' ? "+" : "-", target.place,
-         target.type.kind == TYPE_FLOAT ? "1.0" : "1", target.place);
+    apply_to_target(target, op[0] == '+' ? "+" : "-",
+                    target.type.kind == TYPE_FLOAT ? "1.0" : "1");
 }
 
 /* ---- End of program --------------------------------------------- */

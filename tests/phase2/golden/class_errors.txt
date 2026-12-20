@@ -1,0 +1,40 @@
+// One failing case per class and object check.
+class Counter {
+    int value;
+    const int MAX = 100;
+    Counter(int start) { value = start; }
+    Counter(int a, int b) { value = a; }
+    Counter(int c) { value = c; }
+    Counter2(int d) { }
+    function int get() { return value; }
+    function add(int n) { value += n; }
+    function int get() { return 0; }
+}
+class Counter { }
+class Plain { int x; }
+class Solo { Solo(int a) { } }
+Counter c = new Counter(1);
+Plain p = new Plain();
+Counter ghost = new Missing(1);
+Counter bad = new Counter("one");
+Counter none = new Counter();
+Plain extra = new Plain(5);
+Solo solo = new Solo("x");
+c.nope = 1;
+int n = c.nope;
+c.nope();
+c.add();
+c.add("x");
+c.value = "text";
+c.MAX = 5;
+c.get = 1;
+c.value();
+int k = c.get;
+int i = 5;
+i.value = 1;
+i.get();
+unknown.value = 1;
+unknown.get();
+Counter later;
+later.get();
+int t = this.value;

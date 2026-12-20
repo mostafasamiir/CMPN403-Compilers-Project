@@ -32,7 +32,7 @@ The grammar accepts the following constructs.
 
 The full syntax is in [`language_spec.md`](language_spec.md).
 
-**Current implementation.** The compiler checks declarations, assignments and expressions and generates quadruples for them. The parser accepts blocks and control flow, but block scope entry and exit and control-flow jumps are still pending. Function and class registration, call checks and member access also await integration. A program can therefore pass syntax checks while producing incomplete code or diagnostics about names that the compiler has yet to register.
+**Current implementation.** The compiler checks declarations, assignments and expressions and generates quadruples for them. The parser accepts blocks and control flow, but block scope entry and exit and control-flow jumps are still pending. Functions, classes and objects are registered and checked, and calls, returns, object creation and attribute access generate quadruples. A program can still pass syntax checks while producing incomplete code for control flow.
 
 ### Example
 
@@ -223,7 +223,18 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 ```
 
 > `TODO(Adam)`: check this table against `compiler.c`.
-> `TODO(Ali)`: add a real example showing a class, its attributes and methods, with Owner, Members and Signature filled in.
+A class, its attribute, constructor and method (source in [`functions_classes.md`](functions_classes.md)). *Owner* is the class's ID, and *Members* is the ID of the scope holding the members. For a function, method or constructor, *Members* is its parameter scope and *Signature* lists the parameter types:
+
+```text
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 Counter class - 0 1 1 0 0 1 -
+2 value attribute int 1 2 1 0 1 0 -
+3 new constructor - 1 3 1 0 1 2 (int)
+4 start parameter int 2 3 1 1 0 0 -
+5 get method int 1 4 1 0 1 3 ()
+```
+
+A constructor is stored under the keyword `new`, so the class name stays usable as a type inside the class.
 
 ---
 
@@ -299,7 +310,21 @@ When an initializer or assignment fails a semantic check, the compiler discards 
 
 ### Functions, classes and objects
 
-> `TODO(Ali)`: one row per operation, each with a real example from the compiler: parameters and calls, return, object creation, attribute load and store, method calls and `this`.
+| Quadruple | Description |
+|---|---|
+| `(FUNC, f, -, -)` | Start of function, method or constructor `f` (`Counter.get`, `Counter.new`) |
+| `(FORMAL, p, -, -)` | Parameter `p`, in order, after `FUNC` |
+| `(ENDFUNC, f, -, -)` | End of the body |
+| `(RETURN, v, -, -)` | `return v;`, `v` converted to the return type |
+| `(RETURN, -, -, -)` | `return;` |
+| `(PARAM, v, -, -)` | Pass argument `v`. A method call passes the object first |
+| `(CALL, f, n, t)` | Call `f` with the last `n` parameters; `t` receives the result (`-` for none) |
+| `(NEW, C, -, t)` | `t` is a new object of class `C` |
+| `(GETFIELD, obj, C.a, t)` | `t = obj.a` |
+| `(SETFIELD, obj, C.a, v)` | `obj.a = v` |
+| `(CLASS, C, -, -)`, `(ENDCLASS, C, -, -)` | Start and end of a class body |
+
+Examples from the compiler (`int g = c.get();` with `c.value = 7;` before it): `(SETFIELD, c, Counter.value, 7)`, `(PARAM, c, -, -)`, `(CALL, Counter.get, 1, $t3)`, `(=, $t3, -, g)`. See [`functions_classes.md`](functions_classes.md) for the full rules and a worked example.
 
 ---
 
@@ -316,7 +341,7 @@ When an initializer or assignment fails a semantic check, the compiler discards 
 | Operator on the wrong types | `"a" * 2` | `operator '*' cannot be applied to string and int` |
 | Name never declared | `w = 3;` | `undeclared variable 'w'` |
 | Read before any value is stored | `int u; int v = u + 1;` | `variable 'u' is used before being initialized` |
-| Function or class used as a value | `x = f;` | `'f' is not a variable` (`TODO(Ali)`: reports "undeclared" until functions are registered) |
+| Function or class used as a value | `x = f;` | `'f' is not a variable` |
 | Writing a constant (bonus) | `const int C = 1; C = 2;` | `cannot assign to constant 'C'` |
 | Never read (warning) | `int unused = 5;` | `warning: variable 'unused' is declared but never used` |
 
@@ -334,7 +359,26 @@ The compiler tracks initialization in source order, so an assignment inside a co
 
 ### Functions, classes and objects
 
-> `TODO(Ali)`: checks and messages for duplicate or undeclared classes and objects, calls with the wrong number or types of arguments, unknown attributes and methods, and `return` types.
+| Check | Example | Message |
+|---|---|---|
+| Duplicate class | `class A {}` twice | `class 'A' is already declared in this scope` |
+| Duplicate function or method | two `f` in one scope | `function 'f' is already declared in this scope` |
+| Duplicate parameter | `function f(int a, int a)` | `parameter 'a' is already declared in 'f'` |
+| Undeclared class | `new Missing()` | `undeclared class 'Missing'` |
+| Undeclared object | `unknown.value = 1;` | `undeclared variable 'unknown'` |
+| Undeclared function | `missing(1)` | `undeclared function 'missing'` |
+| Wrong argument count | `add(1)` | `function 'add' expects 2 arguments, got 1` |
+| Wrong argument type | `add(1, "two")` | `type mismatch in argument 2 of 'add': expected int, got string` |
+| Unknown attribute | `c.nope = 1;` | `class 'Counter' has no attribute 'nope'` |
+| Unknown method | `c.nope();` | `class 'Counter' has no method 'nope'` |
+| Wrong method arguments | `c.add("x")` | `type mismatch in argument 1 of 'Counter.add': expected int, got string` |
+| Wrong type written to an attribute | `c.value = "text";` | `type mismatch in assignment to 'value': expected int, got string` |
+| Wrong return type | `return "x";` in an `int` function | `type mismatch in return of 'f': expected int, got string` |
+| Missing return value | `return;` in an `int` function | `function 'f' must return a value of type int` |
+| `return` outside a function | `return 3;` | `'return' is only allowed inside a function` |
+| `this` outside a class | `this.value` | `'this' can only be used inside a class` |
+
+Bonus checks: a constructor with another name than its class, two constructors with the same parameters, writing a `const` attribute, and a typed function with no `return`. The complete list, with every message, is in [`functions_classes.md`](functions_classes.md#5-phase-ii-semantic-checks-and-code-generation). A function or method must be declared before it is called.
 
 ### Syntax errors and recovery
 
@@ -363,7 +407,7 @@ Quadruples (incomplete)
 
 ### Supported syntax
 
-This example demonstrates parsing. The current build reports zero syntax errors and three semantic errors. It treats `start` as undeclared, reads `value` before initialization and reports `Counter` as an unknown type. Recheck the example after constructor parameters, class members and class types are registered.
+This example compiles with no syntax or semantic errors.
 
 ```text
 class Counter {
@@ -389,7 +433,7 @@ int g = c.get() * 2;          // method call in an expression
 
 Full syntax: [`functions_classes.md`](functions_classes.md).
 
-> `TODO(Ali)`: check this list against the final grammar.
+Semantic rules and quadruples: [`functions_classes.md`](functions_classes.md#5-phase-ii-semantic-checks-and-code-generation).
 
 ### Class-related tokens
 
@@ -408,7 +452,21 @@ Full syntax: [`functions_classes.md`](functions_classes.md).
 
 ### Quadruples for class and object operations
 
-> `TODO(Ali)`: the quadruples for object creation, attribute read and write, method calls and `this`, each with a real example. They can point to the rows in section 6.
+The rows are in section 6. For this example:
+
+```text
+(NEW, Counter, -, $t2)             object creation: $t2 is the new object
+(PARAM, $t2, -, -)                 the constructor receives the object first,
+(PARAM, 3, -, -)                   then its arguments
+(CALL, Counter.new, 2, -)          2 parameters passed, no result
+(=, $t2, -, c)                     the variable c holds the object
+(SETFIELD, c, Counter.value, 10)   c.value = 10
+(GETFIELD, c, Counter.value, $t3)  int v = c.value  (read)
+(PARAM, c, -, -)                   c.increment(): the object is the first parameter
+(CALL, Counter.increment, 1, -)
+```
+
+`this.value` inside a method uses the same operations with `this` as the object: `(GETFIELD, this, Counter.value, $t1)`. The `Counter.` prefix keeps two classes with a member of the same name apart.
 
 ---
 
@@ -439,7 +497,14 @@ Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell
 | [`tests/phase2/recovery.txt`](../tests/phase2/recovery.txt) | 3 | 0 | 1 | The symbol table retains `valid` and `after`. |
 | [`tests/phase2/golden/semantic_errors.txt`](../tests/phase2/golden/semantic_errors.txt) | 0 | 9 | 1 | The rejected initializer for `v` leaves its initialization flag at 0. |
 
-> `TODO(Amira, Ali)`: add a line for your golden tests.
+> `TODO(Amira)`: add a line for your golden tests.
+
+The golden tests for functions, classes and objects (plus the module test `tests/phase2/classes.c`):
+- valid functions with conversions, recursion and void calls (`functions`);
+- one failing case per function check (`function_errors`);
+- valid classes: constructors, chained access, objects as arguments and results, two classes sharing a member name (`classes`);
+- one failing case per class and object check (`class_errors`);
+- syntax errors inside a method and a function, and the scopes after them (`class_recovery`).
 
 ---
 
@@ -448,7 +513,7 @@ Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell
 | Feature | Owner | Status |
 |---|---|---|
 | Error for assigning to a constant | Mostafa | Done |
-| Constructors | Ali | Syntax done; `TODO(Ali)`: semantic actions |
-| `int` to `float` conversion quadruples | Mostafa | Done for expressions and stores (`INTTOFLOAT`); `TODO(Ali)`: call `convert_to` for arguments, returns and field stores |
+| Constructors | Ali | Done: several per class, chosen by their arguments, name checked |
+| `int` to `float` conversion quadruples | Mostafa | Done for expressions, stores, arguments, returns and field stores (`INTTOFLOAT`) |
 | Extra control-flow checks (e.g. `break` outside a loop, duplicate `case`) | Amira | `TODO(Amira)` |
-| Extra function and constructor checks | Ali | `TODO(Ali)` |
+| Extra function and constructor checks | Ali | Done: constructor name and duplicate signature, typed function with no `return`, `const` attributes |

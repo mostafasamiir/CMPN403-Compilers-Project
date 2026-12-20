@@ -1,0 +1,14 @@
+// Valid functions: signatures, calls, returns, recursion, int to float widening.
+function int square(int n) { return n * n; }
+function float scale(float x, int k) { return x * k; }
+function float half(int n) { return n; }
+function greet(string name, bool loud) { return; }
+function int fact(int n) { return n * fact(n - 1); }
+function bool both(bool a, bool b) { return a && b; }
+int nine = square(3);
+float big = scale(2, 3);
+float h = half(nine);
+greet("hi", true);
+int f = fact(nine + 1);
+bool ok = both(nine > 1, !(f < 0)) && true;
+float mixed = scale(square(2), square(3));

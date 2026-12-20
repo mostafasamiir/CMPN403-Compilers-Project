@@ -1,0 +1,8 @@
+// A syntax error inside a method and a function: the scopes they opened are closed.
+class Broken { int v; function int f(int p) { return p +; } }
+function int g(int param) { return param *; }
+int param = 1;
+int after = param + 1;
+class Fine { int w; }
+Fine ok = new Fine();
+ok.w = after;

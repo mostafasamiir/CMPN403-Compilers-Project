@@ -1,0 +1,49 @@
+// Valid classes and objects: attributes, constructors, methods, chained access,
+// two classes sharing a member name, objects as arguments and return values.
+class Counter {
+    int value;
+    int step = 1;
+    const int MAX = 100;
+    Counter(int start) { value = start; }
+    function int get() { return this.value; }
+    function reset() { this.value = 0; }
+    function increment(int by) {
+        this.value += by * step;
+        this.reset();
+    }
+}
+class Box {
+    int value;
+    Counter inner;
+    Box() { }
+    Box(Counter c, int v) { inner = c; value = v; }
+    function int sum() { return value + inner.get(); }
+    function Box self() { return this; }
+    function bool same(Box other) { return true; }
+}
+function Counter make(int n) { return new Counter(n); }
+function int total(Counter a, Box b) { return a.get() + b.sum(); }
+Counter c = new Counter(5);
+Box b = new Box(c, 2);
+Box empty = new Box();
+c.value = 10;
+c.value++;
+c.step *= 2;
+b.value = c.value + 1;
+b.inner = make(3);
+b.inner.value = 7;
+int deep = b.inner.value;
+int viaself = b.self().value + b.self().self().sum();
+bool twin = b.same(empty);
+c.increment(2);
+int t = total(c, b) + new Counter(1).get();
+class Point {
+    float x;
+    function setX(float v) { x = v; }
+    function float getX() { return x; }
+}
+Point p = new Point();
+p.x = 3;
+p.x += 1;
+p.setX(2);
+float px = p.getX();
