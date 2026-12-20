@@ -1,0 +1,7 @@
+// Precedence, temporaries and operator types (owner: Mostafa).
+int a = 1, b = 2, c = 3;
+int x;
+x = a + b * c;
+x = (a + b) * c;
+bool ok = !(x > a) || b <= c && true;
+float f = -a * 2.5;

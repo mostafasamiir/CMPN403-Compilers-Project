@@ -26,8 +26,11 @@ del "%report%"
 set /a passed=0
 set /a failed=0
 
+rem Phase I fixtures check syntax only: they are not written to be free
+rem of semantic errors (e.g. names that later sections will resolve).
 for %%F in (tests\valid\*.txt) do (
-    "%PROJECT_DIR%compiler.exe" < "%%F" >nul 2>&1
+    "%PROJECT_DIR%compiler.exe" < "%%F" >"%report%" 2>nul
+    findstr /L /C:"Syntax errors: 0" "%report%" >nul
     if errorlevel 1 (
         echo FAIL ^(valid^): %%F
         set /a failed+=1
@@ -47,6 +50,21 @@ for %%F in (tests\invalid\*.txt) do (
         set /a failed+=1
     )
 )
+
+rem Phase II golden tests: diagnostics, quadruples and symbol table
+rem must match NAME.expected exactly (fc ignores CRLF vs LF).
+for %%F in (tests\phase2\golden\*.txt) do (
+    "%PROJECT_DIR%compiler.exe" "%%F" >"%report%" 2>&1
+    fc "%report%" "%%~dpnF.expected" >nul
+    if errorlevel 1 (
+        echo FAIL ^(golden^): %%F
+        set /a failed+=1
+    ) else (
+        echo PASS ^(golden^): %%F
+        set /a passed+=1
+    )
+)
+del "%report%" 2>nul
 
 echo.
 echo Passed: !passed!  Failed: !failed!

@@ -1,0 +1,10 @@
+// Compound assignments, updates, int-to-float widening and constants.
+const int LIMIT = 10;
+int i = 0;
+float total = 0;
+i += 2;
+i++;
+total = total + i;
+total *= 2;
+i--;
+bool done = i >= LIMIT;

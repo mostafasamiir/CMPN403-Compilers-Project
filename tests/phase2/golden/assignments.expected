@@ -1,0 +1,21 @@
+line 10: warning: variable 'done' is declared but never used
+Syntax errors: 0
+Semantic errors: 0
+Quadruples
+(=, 10, -, LIMIT)
+(=, 0, -, i)
+(=, 0, -, total)
+(+, i, 2, i)
+(+, i, 1, i)
+(+, total, i, $t1)
+(=, $t1, -, total)
+(*, total, 2, total)
+(-, i, 1, i)
+(>=, i, LIMIT, $t2)
+(=, $t2, -, done)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 LIMIT constant int 0 2 1 1 0 0 -
+2 i variable int 0 3 1 1 0 0 -
+3 total variable float 0 4 1 1 0 0 -
+4 done variable bool 0 10 1 0 0 0 -
