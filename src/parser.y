@@ -3,8 +3,16 @@
 
 extern int yylex(void);
 extern int yylineno;
+extern char *yytext;
+extern FILE *yyin;
 void yyerror(const char *message);
 %}
+
+/* Error messages name the unexpected token and the tokens that were
+ * expected, e.g.  line 13: syntax error, unexpected {, expecting then
+ * The quoted string after each token name below is the text shown for
+ * it in these messages. */
+%define parse.error verbose
 
 %union {
     long integer;
@@ -14,19 +22,28 @@ void yyerror(const char *message);
 }
 
 /* Keep these names synchronized with docs/tokens.md and src/lexer.l. */
-%token INT FLOAT_TYPE CHAR_TYPE STRING_TYPE BOOL_TYPE CONST
-%token IF THEN ELSE WHILE REPEAT UNTIL FOR SWITCH CASE DEFAULT BREAK CONTINUE RETURN
-%token FUNCTION CLASS NEW THIS
-%token <boolean> BOOLEAN_LITERAL
-%token <integer> INTEGER_LITERAL
-%token <real> FLOAT_LITERAL
-%token <text> CHARACTER_LITERAL STRING_LITERAL IDENTIFIER
-%token INCREMENT DECREMENT
-%token PLUS_ASSIGN MINUS_ASSIGN MULTIPLY_ASSIGN DIVIDE_ASSIGN MODULO_ASSIGN
-%token EQUAL NOT_EQUAL LESS_EQUAL GREATER_EQUAL AND OR
-%token PLUS MINUS MULTIPLY DIVIDE MODULO LESS GREATER ASSIGN NOT DOT
-%token LPAREN RPAREN LBRACE RBRACE LBRACKET RBRACKET SEMICOLON COMMA COLON
-%token INVALID
+%token INT "int" FLOAT_TYPE "float" CHAR_TYPE "char" STRING_TYPE "string"
+%token BOOL_TYPE "bool" CONST "const"
+%token IF "if" THEN "then" ELSE "else" WHILE "while" REPEAT "repeat"
+%token UNTIL "until" FOR "for" SWITCH "switch" CASE "case" DEFAULT "default"
+%token BREAK "break" CONTINUE "continue" RETURN "return"
+%token FUNCTION "function" CLASS "class" NEW "new" THIS "this"
+%token <boolean> BOOLEAN_LITERAL "boolean literal"
+%token <integer> INTEGER_LITERAL "integer literal"
+%token <real> FLOAT_LITERAL "float literal"
+%token <text> CHARACTER_LITERAL "character literal"
+%token <text> STRING_LITERAL "string literal"
+%token <text> IDENTIFIER "identifier"
+%token INCREMENT "++" DECREMENT "--"
+%token PLUS_ASSIGN "+=" MINUS_ASSIGN "-=" MULTIPLY_ASSIGN "*="
+%token DIVIDE_ASSIGN "/=" MODULO_ASSIGN "%="
+%token EQUAL "==" NOT_EQUAL "!=" LESS_EQUAL "<=" GREATER_EQUAL ">="
+%token AND "&&" OR "||"
+%token PLUS "+" MINUS "-" MULTIPLY "*" DIVIDE "/" MODULO "%"
+%token LESS "<" GREATER ">" ASSIGN "=" NOT "!" DOT "."
+%token LPAREN "(" RPAREN ")" LBRACE "{" RBRACE "}" LBRACKET "[" RBRACKET "]"
+%token SEMICOLON ";" COMMA "," COLON ":"
+%token INVALID "invalid token"
 
 /*
  * Operator precedence and associativity (owner: Member 2).
@@ -558,10 +575,43 @@ method_call
 
 void yyerror(const char *message)
 {
-    fprintf(stderr, "line %d: %s\n", yylineno, message);
+    /* The lexer has already reported its own error (invalid character,
+     * bad literal, unterminated comment...): don't report it twice. */
+    if (yychar == INVALID)
+        return;
+
+    /* For names and literals, also show the text that was found. */
+    if (yychar == IDENTIFIER || yychar == INTEGER_LITERAL
+        || yychar == FLOAT_LITERAL || yychar == CHARACTER_LITERAL
+        || yychar == STRING_LITERAL || yychar == BOOLEAN_LITERAL)
+        fprintf(stderr, "line %d: %s (near '%s')\n", yylineno, message, yytext);
+    else
+        fprintf(stderr, "line %d: %s\n", yylineno, message);
 }
 
-int main(void)
+/* Usage:  compiler [source-file]
+ * Reads the program from the file if one is given, otherwise from
+ * standard input. Exit code 0 means the program has no errors. */
+int main(int argc, char *argv[])
 {
-    return yyparse() == 0 ? 0 : 1;
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [source-file]\n", argv[0]);
+        return 2;
+    }
+    if (argc == 2) {
+        yyin = fopen(argv[1], "r");
+        if (yyin == NULL) {
+            perror(argv[1]);
+            return 2;
+        }
+    }
+
+    int result = yyparse();
+    if (argc == 2)
+        fclose(yyin);
+
+    if (result != 0)
+        return 1;
+    printf("Parsing completed successfully: no syntax errors.\n");
+    return 0;
 }

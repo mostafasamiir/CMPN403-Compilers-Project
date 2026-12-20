@@ -75,10 +75,14 @@ make
 make test
 ```
 
-Run on one file:
+Run on one file (pass the path, or redirect the file to standard input):
 ```
+compiler tests/valid/01_declarations.txt
 compiler < tests/valid/01_declarations.txt
 ```
+
+A valid program prints `Parsing completed successfully: no syntax errors.` and exits with 0. An invalid one prints `line N: ...` messages and exits with 1, for example
+`line 13: syntax error, unexpected {, expecting then`.
 
 The test suite includes individual feature examples, a combined full-program
 case, lexer literal/comment coverage, and invalid syntax/lexer inputs.

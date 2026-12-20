@@ -4,3 +4,4 @@ src/parser.tab.h
 *.exe
 compiler
 *.o
+tests/try.txt

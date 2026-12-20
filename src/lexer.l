@@ -1,6 +1,8 @@
 %option noyywrap yylineno nodefault noinput nounput
 
 %{
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -100,9 +102,34 @@ STRING      \"([^\\"\n]|{ESCAPE})*\"
 ","             return COMMA;
 :               return COLON;
 
-{FLOAT}         { yylval.real = strtod(yytext, NULL); return FLOAT_LITERAL; }
-{INTEGER}       { yylval.integer = strtol(yytext, NULL, 10); return INTEGER_LITERAL; }
+{FLOAT}         {
+                    errno = 0;
+                    yylval.real = strtod(yytext, NULL);
+                    if (errno == ERANGE && yylval.real == HUGE_VAL) {
+                        fprintf(stderr, "line %d: float literal %s is out of range\n", yylineno, yytext);
+                        return INVALID;
+                    }
+                    return FLOAT_LITERAL;
+                }
+{INTEGER}       {
+                    errno = 0;
+                    yylval.integer = strtol(yytext, NULL, 10);
+                    if (errno == ERANGE) {
+                        fprintf(stderr, "line %d: integer literal %s is out of range\n", yylineno, yytext);
+                        return INVALID;
+                    }
+                    return INTEGER_LITERAL;
+                }
 {CHARACTER}     { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return CHARACTER_LITERAL; }
+\'([^\\'\n]|\\.)*\'  {
+                    /* '' , 'ab' or a bad escape such as '\q' */
+                    fprintf(stderr, "line %d: invalid character literal %s\n", yylineno, yytext);
+                    return INVALID;
+                }
+\'([^\\'\n]|\\.)*  {
+                    fprintf(stderr, "line %d: unterminated character literal\n", yylineno);
+                    return INVALID;
+                }
 {STRING}        { yylval.text = copy_lexeme(yytext, (size_t)yyleng); return STRING_LITERAL; }
 \"([^\\"\n]|{ESCAPE}|\\.)*\"  {
                     fprintf(stderr, "line %d: invalid escape sequence in string\n", yylineno);

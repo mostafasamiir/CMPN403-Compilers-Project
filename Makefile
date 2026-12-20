@@ -1,7 +1,7 @@
 CC ?= gcc
 BISON ?= bison
 FLEX ?= flex
-CFLAGS ?= -Wall -Wextra -std=c11
+CFLAGS ?= -Wall -Wextra -std=gnu11
 
 PARSER_C = src/parser.tab.c
 PARSER_H = src/parser.tab.h

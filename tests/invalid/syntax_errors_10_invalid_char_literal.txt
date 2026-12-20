@@ -1,0 +1,10 @@
+// ==========================================================
+// Test:     syntax_errors_10_invalid_char_literal  (Member 1)
+// Expect:   "line 9: invalid character literal 'ab'" (exit code 1)
+// Error:    a character literal must hold exactly one character
+// Note:     one error per file; the parser stops at the first
+//           error until error recovery is added in Phase II
+// ==========================================================
+
+char letter = 'ab';
+int x = 1;

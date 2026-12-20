@@ -127,8 +127,8 @@ This section uses Member 2's `var_decl`, `assignment` and `expression`, and Memb
 | `valid/05_loops.txt` | exit 0 | while, repeat-until, `for` with a declaration and with an assignment, nested loops, `break`, `continue`, bodies without braces |
 | `valid/06_switch.txt` | exit 0 | several cases, empty cases, default, an expression as the switch value, empty switch, switch inside a loop |
 | `valid/07_blocks_scopes.txt` | exit 0 | declarations at the start of blocks, nested blocks, empty blocks, the same name in an inner scope |
-| `invalid/syntax_errors_03_control_flow.txt` | `line 13: syntax error`, exit 1 | an `if` without `then` |
-| `invalid/syntax_errors_08_late_declaration.txt` | `line 14: syntax error`, exit 1 | a declaration after a statement in a block |
+| `invalid/syntax_errors_03_control_flow.txt` | `line 13: syntax error, unexpected {, expecting then`, exit 1 | an `if` without `then` |
+| `invalid/syntax_errors_08_late_declaration.txt` | `line 14: syntax error, unexpected int`, exit 1 | a declaration after a statement in a block |
 
 These inputs were also checked and are all rejected: `if x > 0 then`, `if (x) { }` (no `then`), an `else` without an `if`, `while i < 10`, `repeat { } until (x)` without `;`, `repeat { }` without `until`, `for` with commas instead of `;`, `for` with a missing part, `switch x { }`, `case 1 y = 1;` (no `:`), `break` without `;`, and `if (a) then int y = 1;` (a declaration is not a statement).
 

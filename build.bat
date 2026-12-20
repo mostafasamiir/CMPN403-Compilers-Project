@@ -26,7 +26,7 @@ if errorlevel 1 (
 if errorlevel 1 exit /b 1
 "%FLEX_CMD%" -o src\lex.yy.c src\lexer.l
 if errorlevel 1 exit /b 1
-gcc -Wall -Wextra -std=c11 -o compiler.exe src\parser.tab.c src\lex.yy.c
+gcc -Wall -Wextra -std=gnu11 -o compiler.exe src\parser.tab.c src\lex.yy.c
 if errorlevel 1 exit /b 1
 
 echo Build successful: compiler.exe

@@ -1,6 +1,6 @@
 // ==========================================================
 // Test:     syntax_errors_03_control_flow  (Member 3)
-// Expect:   "line 13: syntax error" (exit code 1)
+// Expect:   "line 13: syntax error, unexpected {, expecting then" (exit code 1)
 // Error:    the "then" keyword is missing after the if condition
 // Note:     one error per file; the parser stops at the first
 //           error until error recovery is added in Phase II

@@ -1,6 +1,6 @@
 // ==========================================================
 // Test:     syntax_errors_04_functions  (Member 4)
-// Expect:   "line 14: syntax error" (exit code 1)
+// Expect:   "line 14: syntax error, unexpected ), expecting identifier" (exit code 1)
 // Error:    a function parameter is missing its type
 // Note:     one error per file; the parser stops at the first
 //           error until error recovery is added in Phase II

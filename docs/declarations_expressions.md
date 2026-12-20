@@ -127,8 +127,8 @@ While the sections were being written, the bottom of `parser.y` had a **TEMPORAR
 | `valid/01_declarations.txt` | exit 0 | all types, multiple declarators, constants, class-typed variables |
 | `valid/02_expressions.txt` | exit 0 | every operator, precedence, unary operators, parentheses, all literals, calls and member access in expressions |
 | `valid/03_assignment.txt` | exit 0 | `=` and compound operators, `++`/`--`, attribute assignment, call statements |
-| `invalid/syntax_errors_01_declarations.txt` | `line 10: syntax error`, exit 1 | `const` without a value |
-| `invalid/syntax_errors_02_expressions.txt` | `line 10: syntax error`, exit 1 | missing right operand |
+| `invalid/syntax_errors_01_declarations.txt` | `line 10: syntax error, unexpected ;, expecting =`, exit 1 | `const` without a value |
+| `invalid/syntax_errors_02_expressions.txt` | `line 10: syntax error, unexpected ;`, exit 1 | missing right operand |
 
 Each invalid file has **one** error, because the parser stops at the first error until error recovery is added in Phase II.
 
