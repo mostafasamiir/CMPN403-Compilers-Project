@@ -165,6 +165,7 @@ top_item
       {
           /* Keep discarding nested statements until the outer block closes. */
           if (brace_depth > 0) YYERROR;
+          reset_control();  /* close scopes and constructs left open */
           yyerrok;
       }
     | statement             /* Member 3 */
@@ -386,10 +387,15 @@ declaration_list
  * `{ c = 1; }` would give a shift/reduce conflict on the IDENTIFIER.
  * ------------------------------------------------------------------- */
 block
-    : LBRACE RBRACE
-    | LBRACE declaration_list RBRACE
-    | LBRACE statement_list RBRACE
-    | LBRACE declaration_list statement_list RBRACE
+    : block_open RBRACE                                  { close_block(); }
+    | block_open declaration_list RBRACE                 { close_block(); }
+    | block_open statement_list RBRACE                   { close_block(); }
+    | block_open declaration_list statement_list RBRACE  { close_block(); }
+    ;
+
+/* The `{` of a block: open its scope before anything inside is read. */
+block_open
+    : LBRACE                { open_block(); }
     ;
 
 /* ---------------------------------------------------------------------
