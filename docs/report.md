@@ -499,7 +499,8 @@ The golden tests for scopes and control flow cover:
 - every loop and `if` form with `break` and `continue` (`control_flow`);
 - `switch` tests, fall-through and `default` (`switch`);
 - every control-flow semantic check (`control_errors`);
-- recovery from a syntax error in a nested block (`block_recovery`).
+- recovery from a syntax error in a nested block (`block_recovery`);
+- initialization on a conditional path and an inner name hiding an outer one (`conditional_init`).
 
 > `TODO(Ali)`: add a line for your golden tests.
 
