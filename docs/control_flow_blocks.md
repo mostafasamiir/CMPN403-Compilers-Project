@@ -138,7 +138,7 @@ These inputs were also checked and are all rejected: `if x > 0 then`, `if (x) { 
 ## 5. Phase II: scopes, jumps and checks
 
 **Code:** `src/control.c` and `src/control.h`. The grammar actions in this section of `parser.y` only call these functions, one per position in a rule. The functions emit the quadruples and do the checks.
-**Golden tests:** `tests/phase2/golden/scopes`, `control_flow`, `switch`, `control_errors`, `block_recovery`, `conditional_init` (`.txt` input, `.expected` output).
+**Golden tests:** `tests/phase2/golden/scopes`, `control_flow`, `switch`, `control_errors`, `block_recovery`, `conditional_init`, `combined` (`.txt` input, `.expected` output).
 
 ### 5.1 How it works
 
@@ -315,4 +315,104 @@ line 6: syntax error, unexpected ;
 1 x variable int 0 3 ...
 2 a variable int 1 4 ...
 3 after variable int 0 7 ...
+```
+
+### 5.6 Combined example
+
+`combined.txt` puts every section together: Mostafa's declarations (a constant, a `float` that receives `int` values), Ali's class, object and method calls, and this section's nested control flow and shadowing. It compiles with no errors or warnings.
+
+```text
+const int LIMIT = 3;
+float total = 0;
+
+class Account {
+    int balance = 0;
+    function int deposit(int amount) {
+        if (amount > 0) then { balance = balance + amount; }
+        return balance;
+    }
+}
+
+Account acc = new Account();
+int day = 0;
+while (day < LIMIT) {
+    int day2 = day * 2;
+    for (int i = 0; i < 4; i++) {
+        if (i == 1) then { continue; }
+        switch (i) {
+            case 0: total = total + acc.deposit(day2); break;
+            case 3: total = total + 0.5;
+            default: total = total + 1;
+        }
+    }
+    {
+        float total = 1.5;          // hides the outer total inside this block only
+        total = total * 2.0;
+    }
+    if (acc.deposit(0) > 10) then { break; }
+    day++;
+}
+total = total / 2;
+```
+
+**The targets of the nested jumps.** Three loops or switches are open at the same time, and each jump goes to the nearest one of the right kind (line numbers are the file's, which starts with two comment lines):
+
+| Statement | Nearest target | Quadruple |
+|---|---|---|
+| `continue` (line 19) | the `for` loop: its step `i++` | `(JMP, -, -, $L5)` |
+| `break` in `case 0` (line 21) | the `switch`, not the loops | `(JMP, -, -, $L9)` |
+| `break` (line 30) | the `while` loop (the `for` has already closed) | `(JMP, -, -, $L3)` |
+
+```text
+(LABEL, -, -, $L2)          while: condition
+(<, day, LIMIT, $t5)
+(JF, $t5, -, $L3)
+...
+(LABEL, -, -, $L4)          for: condition
+(<, i, 4, $t7)
+(JF, $t7, -, $L7)
+(JMP, -, -, $L6)
+(LABEL, -, -, $L5)          for: step   <- continue
+(+, i, 1, i)
+(JMP, -, -, $L4)
+(LABEL, -, -, $L6)          for: body
+(==, i, 1, $t8)
+(JF, $t8, -, $L8)
+(JMP, -, -, $L5)            continue
+(LABEL, -, -, $L8)
+(==, i, 0, $t9)             switch: case 0
+(JF, $t9, -, $L11)
+(LABEL, -, -, $L10)
+(PARAM, acc, -, -)
+(PARAM, day2, -, -)
+(CALL, Account.deposit, 2, $t10)
+(INTTOFLOAT, $t10, -, $t11)
+(+, total, $t11, $t12)
+(=, $t12, -, total)
+(JMP, -, -, $L9)            break: end of the switch
+...
+(LABEL, -, -, $L9)          switch: end
+(JMP, -, -, $L5)            for: back to the step
+(LABEL, -, -, $L7)          for: end
+...
+(JF, $t19, -, $L15)
+(JMP, -, -, $L3)            break: end of the while
+(LABEL, -, -, $L15)
+(+, day, 1, day)
+(JMP, -, -, $L2)
+(LABEL, -, -, $L3)          while: end
+```
+
+**The shadowed name.** Inside the inner block, `total` is the new `float total` (symbol 11, scope 8), written as `total#11`. Before and after that block, `total` is the global one (symbol 2, scope 0), written as plain `total`:
+
+```text
+(=, 1.5, -, total#11)
+(*, total#11, 2.0, $t17)
+(=, $t17, -, total#11)
+...
+(/, total, $t20, $t21)
+(=, $t21, -, total)
+...
+2 total variable float 0 4 1 1 0 0 -
+11 total variable float 8 27 1 1 0 0 -
 ```

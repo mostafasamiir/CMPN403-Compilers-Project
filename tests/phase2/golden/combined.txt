@@ -1,0 +1,33 @@
+// Combined example (Amira, with Mostafa's declarations and Ali's classes):
+// declarations, nested control flow, a shadowed name and method calls.
+const int LIMIT = 3;
+float total = 0;
+
+class Account {
+    int balance = 0;
+    function int deposit(int amount) {
+        if (amount > 0) then { balance = balance + amount; }
+        return balance;
+    }
+}
+
+Account acc = new Account();
+int day = 0;
+while (day < LIMIT) {
+    int day2 = day * 2;
+    for (int i = 0; i < 4; i++) {
+        if (i == 1) then { continue; }
+        switch (i) {
+            case 0: total = total + acc.deposit(day2); break;
+            case 3: total = total + 0.5;
+            default: total = total + 1;
+        }
+    }
+    {
+        float total = 1.5;          // hides the outer total inside this block only
+        total = total * 2.0;
+    }
+    if (acc.deposit(0) > 10) then { break; }
+    day++;
+}
+total = total / 2;

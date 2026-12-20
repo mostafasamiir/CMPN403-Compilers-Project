@@ -557,7 +557,8 @@ The golden tests for scopes and control flow cover:
 - `switch` tests, fall-through and `default` (`switch`);
 - every control-flow semantic check (`control_errors`);
 - recovery from a syntax error in a nested block (`block_recovery`);
-- initialization on a conditional path and an inner name hiding an outer one (`conditional_init`).
+- initialization on a conditional path and an inner name hiding an outer one (`conditional_init`);
+- a combined example with declarations, a class and method calls inside nested loops, `switch`, `break`/`continue` and a shadowed name (`combined`).
 
 The golden tests for functions, classes and objects (plus the module test `tests/phase2/classes.c`):
 - valid functions with conversions, recursion and void calls (`functions`);
