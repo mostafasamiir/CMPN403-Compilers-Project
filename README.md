@@ -25,7 +25,7 @@ Phase II task ownership is listed in [`WORKLOAD_PHASE2.md`](WORKLOAD_PHASE2.md).
 - Functions
 - Classes and objects: class declarations, attributes, methods, object instantiation, `.` access, method calls, and constructors (optional)
 
-The full syntax is in [`docs/language_spec.md`](docs/language_spec.md), and every token is listed in [`docs/tokens.md`](docs/tokens.md).
+The full syntax is in [`docs/language_spec.md`](docs/language_spec.md), and every token is listed in [`docs/tokens.md`](docs/tokens.md). The Phase II submission report is [`docs/report.md`](docs/report.md).
 
 ---
 
