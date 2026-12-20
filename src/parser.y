@@ -12,6 +12,7 @@ void yyerror(const char *message);
 %code requires {
 #include "compiler.h"
 #include "semantics.h"   /* types.h: Type, Expr, Target */
+#include "control.h"     /* blocks, scopes and control flow */
 }
 
 %code {

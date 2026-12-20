@@ -18,8 +18,8 @@ $(PARSER_C) $(PARSER_H) &: src/parser.y
 $(LEXER_C): src/lexer.l $(PARSER_H)
 	$(FLEX) -o $(LEXER_C) src/lexer.l
 
-$(TARGET): $(PARSER_C) $(LEXER_C) src/compiler.c src/compiler.h src/types.c src/types.h src/semantics.c src/semantics.h
-	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C) src/compiler.c src/types.c src/semantics.c
+$(TARGET): $(PARSER_C) $(LEXER_C) src/compiler.c src/compiler.h src/types.c src/types.h src/semantics.c src/semantics.h src/control.c src/control.h
+	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C) src/compiler.c src/types.c src/semantics.c src/control.c
 
 infrastructure_test: tests/phase2/infrastructure.c src/compiler.c src/compiler.h
 	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/infrastructure.c src/compiler.c
