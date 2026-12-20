@@ -10,8 +10,10 @@ We design and build our own programming language using **Lex (Flex)** and **Yacc
 
 | Phase | Due | What we deliver |
 |---|---|---|
-| **Phase I** (current) | Week 11 | Lexer (`lexer.l`) and parser (`parser.y`) that accept the whole language and reject invalid syntax |
-| **Phase II** | Week 14 | Symbol table, quadruples, syntax error handler, semantic analyzer |
+| **Phase I** | Week 11 | Lexer (`lexer.l`) and parser (`parser.y`) that accept the whole language and reject invalid syntax |
+| **Phase II** (current) | Week 14 | Symbol table, quadruples, syntax error handler, semantic analyzer |
+
+Phase II task ownership is listed in [`WORKLOAD_PHASE2.md`](WORKLOAD_PHASE2.md).
 
 ## Language Features (Phase I)
 
@@ -33,6 +35,7 @@ The full syntax is in [`docs/language_spec.md`](docs/language_spec.md), and ever
 Project/
 ├── src/
 │   ├── lexer.l              # Lex: token definitions
+│   ├── compiler.c, compiler.h  # Phase II storage, diagnostics and reporting
 │   └── parser.y             # Yacc: grammar + main()
 ├── tests/
 │   ├── valid/               # programs that MUST parse successfully
@@ -81,8 +84,8 @@ compiler tests/valid/01_declarations.txt
 compiler < tests/valid/01_declarations.txt
 ```
 
-A valid program prints `Parsing completed successfully: no syntax errors.` and exits with 0. An invalid one prints `line N: ...` messages and exits with 1, for example
-`line 13: syntax error, unexpected {, expecting then`.
+Errors go to stderr as `line N: ...` messages, for example
+`line 13: syntax error, unexpected {, expecting then` (see [Phase II shared code](#phase-ii-shared-code) for the report and exit codes).
 
 The test suite includes individual feature examples, a combined full-program
 case, lexer literal/comment coverage, and invalid syntax/lexer inputs.
@@ -108,3 +111,23 @@ case, lexer literal/comment coverage, and invalid syntax/lexer inputs.
 | Mostafa Samir | Declarations & Expressions |
 | Amira El Wakeel | Control Flow & Blocks |
 | Ali Osama | Functions, Classes & Objects |
+
+## Phase II shared code
+
+Flex reads tokens, Bison runs the grammar actions, and GCC builds the generated C files with [compiler.c](src/compiler.c). Use GNU Make 4.3+ for the Linux build. Run `./compiler path/to/file.txt` on Linux or `compiler.exe path\to\file.txt` on Windows. With no path, the compiler reads standard input as before.
+
+Diagnostics go to stderr. The report on stdout shows error counts, quadruples in emission order and symbols in declaration order. Exit codes are 0 for success, 1 for a rejected program and 2 for usage or file-open errors. A recovered error still fails the run.
+
+### Calling the shared functions
+
+The [header](src/compiler.h) is included through Bison. Feature owners add calls in their existing parser sections. Until those actions land, a parsed file will show empty tables. See [the standalone test](tests/phase2/infrastructure.c) for populated examples independent of the other sections.
+
+- **Token lifetime.** Use `@1.first_line` for the first grammar symbol's source line. Flex reuses its input buffer, so the scanner saves identifier and quoted literal text until cleanup. Do not free it in actions.
+- **Declarations.** Call `insert_symbol(name, VARIABLE, "int", line)`. A duplicate in this scope returns NULL. The caller supplies the appropriate `semantic_error(line, message)`. Set the returned record's flags when initialized or read. Walk `first_symbol()` and `next` for final checks.
+- **Blocks.** Pair `enter_scope()` with `leave_scope()`, including when abandoning a block. Scope 0 is global. Each lookup scans declarations once per enclosing scope, starting at the innermost. Retaining entries makes the final report possible. The parser's brace counter only guides syntax recovery.
+- **Classes.** Save the scope returned by `enter_scope()` in the class symbol's `members`. Use `find_in_scope(cls->members, name)` for a field or method. Link members to their `owner`, objects to `class_type`, and copy temporary signature strings with `save_text()`.
+- **Intermediate code.** For example, `emit("+", "x", "1", new_temp())` appends `(+, x, 1, $t1)` for the first temporary. Use NULL for missing operands. Use symbol IDs to distinguish shadowed names. Generated names begin with `$`, which source identifiers cannot contain.
+
+### Discussion example
+
+Run `./compiler tests/phase2/recovery.txt`. Expect three syntax errors on lines 1, 3 and 4. The parser consumes a semicolon or closing brace before trying again at top level. A semicolon inside the broken block on line 3 cannot end that block. The last declaration parses, but the report still marks the quadruples incomplete.

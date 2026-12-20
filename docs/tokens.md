@@ -1,6 +1,6 @@
 # Token Reference
 
-This is the final token list for Phase I. The names in the **Bison token** column are the names returned by `src/lexer.l` and declared in `src/parser.y`.
+Phase II keeps the Phase I token names. The names in the **Bison token** column are the names returned by `src/lexer.l` and declared in `src/parser.y`.
 
 ## Keywords
 
@@ -58,4 +58,10 @@ The lexer recognizes the escapes `\\`, `\"`, `\'`, `\n`, `\r`, `\t`, `\0`, and `
 | `;`, `,`, `:` | `SEMICOLON`, `COMMA`, `COLON` |
 | Invalid character, invalid or unterminated string/character literal, out-of-range number, or unterminated block comment | `INVALID` |
 
-Whitespace, `//` line comments, and `/* ... */` block comments are skipped. The lexer tracks source line numbers and reports invalid characters, invalid escape sequences in strings, unterminated strings, invalid character literals (`''`, `'ab'`, `'\q'`), unterminated character literals, integer or float literals too large to store, and unterminated block comments with their line number (for a block comment, the line where it starts). After such an error the parser does not print a second `syntax error` line for the same token.
+Whitespace, `//` line comments, and `/* ... */` block comments are skipped. The lexer tracks source line numbers and reports invalid characters, invalid escape sequences in strings, unterminated strings, invalid character literals (`''`, `'ab'`, `'\q'`), unterminated character literals, integer or float literals too large to store, and unterminated block comments with their line number (for a block comment, the line where it starts). The lexer reports a malformed token once and returns `INVALID`, so the parser can recover without repeating that message.
+
+## Class and object tokens
+
+`CLASS` starts a class definition. `IDENTIFIER` names classes, objects, attributes and methods. Braces delimit the class body. Fields use the ordinary type and declaration tokens. `FUNCTION` introduces a method, parentheses enclose parameters or arguments, and commas separate them. `NEW` creates an instance, `THIS` denotes the current instance and `DOT` selects an attribute or method. Assignments use `ASSIGN` or a compound assignment token.
+
+Bison locations carry the source line separately from the token value.

@@ -2,11 +2,18 @@
 #include <stdio.h>
 
 extern int yylex(void);
-extern int yylineno;
+extern int brace_depth;
 extern char *yytext;
 extern FILE *yyin;
+extern int yylex_destroy(void);
 void yyerror(const char *message);
 %}
+
+%code requires {
+#include "compiler.h"
+}
+
+%locations
 
 /* Error messages name the unexpected token and the tokens that were
  * expected, e.g.  line 13: syntax error, unexpected {, expecting then
@@ -127,9 +134,20 @@ program
  * or a class. */
 top_item
     : var_decl SEMICOLON    /* global declaration */
+    | error recovery_boundary
+      {
+          /* Keep discarding nested statements until the outer block closes. */
+          if (brace_depth > 0) YYERROR;
+          yyerrok;
+      }
     | statement             /* Member 3 */
     | function_decl         /* Member 4 */
     | class_decl            /* Member 4 */
+    ;
+
+recovery_boundary
+    : SEMICOLON
+    | RBRACE
     ;
 
 /* ---------------------------------------------------------------------
@@ -575,43 +593,42 @@ method_call
 
 void yyerror(const char *message)
 {
-    /* The lexer has already reported its own error (invalid character,
-     * bad literal, unterminated comment...): don't report it twice. */
+    /* The lexer already explained an INVALID token. */
     if (yychar == INVALID)
         return;
 
     /* For names and literals, also show the text that was found. */
     if (yychar == IDENTIFIER || yychar == INTEGER_LITERAL
         || yychar == FLOAT_LITERAL || yychar == CHARACTER_LITERAL
-        || yychar == STRING_LITERAL || yychar == BOOLEAN_LITERAL)
-        fprintf(stderr, "line %d: %s (near '%s')\n", yylineno, message, yytext);
-    else
-        fprintf(stderr, "line %d: %s\n", yylineno, message);
+        || yychar == STRING_LITERAL || yychar == BOOLEAN_LITERAL) {
+        char detailed[256];
+        snprintf(detailed, sizeof detailed, "%s (near '%s')", message, yytext);
+        syntax_error(yylloc.first_line, detailed);
+    } else {
+        syntax_error(yylloc.first_line, message);
+    }
 }
 
-/* Usage:  compiler [source-file]
- * Reads the program from the file if one is given, otherwise from
- * standard input. Exit code 0 means the program has no errors. */
-int main(int argc, char *argv[])
+int main(int argc, char **argv)
 {
     if (argc > 2) {
-        fprintf(stderr, "usage: %s [source-file]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [source-file]\n", argv[0]);
         return 2;
     }
     if (argc == 2) {
         yyin = fopen(argv[1], "r");
-        if (yyin == NULL) {
+        if (!yyin) {
             perror(argv[1]);
             return 2;
         }
     }
 
-    int result = yyparse();
-    if (argc == 2)
-        fclose(yyin);
-
-    if (result != 0)
-        return 1;
-    printf("Parsing completed successfully: no syntax errors.\n");
-    return 0;
+    int status = yyparse();
+    /* Recovery can finish parsing even when the input was invalid. */
+    int failed = status || syntax_count() || semantic_count();
+    print_report(stdout);
+    if (argc == 2) fclose(yyin);
+    yylex_destroy();
+    compiler_cleanup();
+    return failed ? 1 : 0;
 }

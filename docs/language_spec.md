@@ -64,4 +64,4 @@ line 13: syntax error, unexpected {, expecting then
 line 1: syntax error, unexpected identifier, expecting ; (near 'y')
 ```
 
-The parser stops at the first error (error recovery is a Phase II task). The exit code is 0 for a valid program and 1 for any lexical or syntax error.
+After a syntax error at the top level, the parser skips to the next `;` or `}` and carries on, so several errors can be reported in one run. The exit code is 0 for a valid program and 1 for any lexical, syntax or semantic error.

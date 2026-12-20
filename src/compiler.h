@@ -1,0 +1,56 @@
+#ifndef COMPILER_H
+#define COMPILER_H
+
+#include <stdio.h>
+#include <stdbool.h>
+
+typedef enum {
+    VARIABLE, CONSTANT, PARAMETER, FUNCTION_SYMBOL, CLASS_SYMBOL,
+    ATTRIBUTE, METHOD, OBJECT, CONSTRUCTOR
+} SymbolKind;
+
+typedef struct Scope {
+    unsigned id;
+    struct Scope *parent;
+} Scope;
+
+typedef struct Symbol {
+    unsigned id;
+    const char *name, *type;
+    SymbolKind kind;
+    int line;
+    bool initialized, used;
+    Scope *scope, *members;
+    struct Symbol *owner, *class_type;
+    const char *signature;
+    struct Symbol *next;
+} Symbol;
+
+typedef struct Quad {
+    const char *op, *arg1, *arg2, *result;
+    struct Quad *next;
+} Quad;
+
+/* All returned pointers live until compiler_cleanup(). */
+char *save_text(const char *text);
+Scope *current_scope(void);
+Scope *enter_scope(void);
+void leave_scope(void);
+Symbol *first_symbol(void);
+Symbol *find_in_scope(const Scope *scope, const char *name);
+Symbol *lookup(const char *name);
+Symbol *insert_symbol(const char *name, SymbolKind kind, const char *type, int line);
+
+const Quad *first_quad(void);
+Quad *emit(const char *op, const char *arg1, const char *arg2, const char *result);
+const char *new_temp(void);
+const char *new_label(void);
+
+void syntax_error(int line, const char *message);
+void semantic_error(int line, const char *message);
+int syntax_count(void);
+int semantic_count(void);
+void print_report(FILE *out);
+void compiler_cleanup(void);
+
+#endif
