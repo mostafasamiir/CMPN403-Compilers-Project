@@ -58,13 +58,15 @@ Quadruples (incomplete)
 (=, 2, -, a)
 (=, 3, -, b)
 (+, a, b, $t1)
-(/, $t1, 2.0, $t2)
-(=, $t2, -, avg)
-(>, avg, 2, $t3)
-(==, a, b, $t4)
-(NOT, $t4, -, $t5)
-(&&, $t3, $t5, $t6)
-(=, $t6, -, big)
+(INTTOFLOAT, $t1, -, $t2)
+(/, $t2, 2.0, $t3)
+(=, $t3, -, avg)
+(INTTOFLOAT, 2, -, $t4)
+(>, avg, $t4, $t5)
+(==, a, b, $t6)
+(NOT, $t6, -, $t7)
+(&&, $t5, $t7, $t8)
+(=, $t8, -, big)
 (=, 10, -, LIMIT)
 Symbol table
 ID Name Kind Type Scope Line Initialized Used Owner Members Signature
@@ -75,7 +77,7 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 5 LIMIT constant int 0 4 1 0 0 0 -
 ```
 
-The rejected assignment on line 5 produces no quadruples, and the header says `(incomplete)` because the program has an error.
+The `int` values meeting a `float` on lines 2 and 3 are converted first (`INTTOFLOAT`). The rejected assignment on line 5 produces no quadruples, and the header says `(incomplete)` because the program has an error.
 
 ---
 
@@ -253,6 +255,7 @@ Each quadruple is `(op, arg1, arg2, result)`.
 | `(\|\|, a, b, t)` | `t = a or b`; both sides are evaluated |
 | `(NEG, a, -, t)` | `t = -a` |
 | `(NOT, a, -, t)` | `t = not a` |
+| `(INTTOFLOAT, a, -, t)` | `t = a` converted from `int` to `float` (bonus) |
 
 Statements reuse these operations:
 
@@ -260,7 +263,22 @@ Statements reuse these operations:
 |---|---|
 | `int x = e;` or `x = e;` | code for `e`, then `(=, e, -, x)` |
 | `x += e;` (also `-=` `*=` `/=` `%=`) | `(+, x, e, x)` |
-| `x++;` / `x--;` | `(+, x, 1, x)` / `(-, x, 1, x)` |
+| `x++;` / `x--;` | `(+, x, 1, x)` / `(-, x, 1, x)`; `1.0` when `x` is a `float` |
+
+**Type conversion (bonus).** When an `int` meets a `float`, it is converted with `INTTOFLOAT` before it's used. This happens in arithmetic and comparisons, and when an `int` is stored in a `float`. Literals are converted too, as in the lectures' unoptimized intermediate code (`t1 = inttofloat(60)`). For `float sum = f + i;`:
+
+```text
+(INTTOFLOAT, i, -, $t3)
+(+, f, $t3, $t4)
+(=, $t4, -, sum)
+```
+
+The destination type affects the store. Each operator uses its own operands to determine when conversion occurs. With `int i = 5;`, the two divisions below produce different values.
+
+| Source | Order of operations | Stored value |
+|---|---|---|
+| `float f = i / 2;` | Divide two integers, then widen the quotient | `2.0` |
+| `float f = i / 2.0;` | Widen `i`, then divide two floats | `2.5` |
 
 Operators are emitted when the parser reduces them, so the order follows precedence and associativity. For `x = a + b * c;`:
 
@@ -303,7 +321,7 @@ When an initializer or assignment fails a semantic check, the compiler discards 
 | Never read (warning) | `int unused = 5;` | `warning: variable 'unused' is declared but never used` |
 
 Type rules:
-- An `int` may be stored in a `float`, but a `float` may not be stored in an `int`.
+- An `int` may be stored in a `float` (it's converted with `INTTOFLOAT`), but a `float` may not be stored in an `int`.
 - Arithmetic needs `int` or `float` operands. `%` needs two `int`s.
 - `<` `<=` `>` `>=` need two numbers or two `char`s. `==` and `!=` need two numbers or two values of the same type.
 - `&&`, `||` and `!` need `bool`.
@@ -410,7 +428,8 @@ The golden tests for declarations and expressions cover:
 - duplicate declarations, type errors, invalid reads and constant writes (`semantic_errors`);
 - rejected writes (`failed_stores`);
 - `char` (`chars`);
-- variables written but never read (`unread`).
+- variables written but never read (`unread`);
+- `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
 Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). For a file-based demonstration, run the compiler on these three inputs from the repository root.
 
@@ -430,6 +449,6 @@ Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell
 |---|---|---|
 | Error for assigning to a constant | Mostafa | Done |
 | Constructors | Ali | Syntax done; `TODO(Ali)`: semantic actions |
-| `int` to `float` conversion quadruples | Mostafa | Widening is accepted. `TODO(Mostafa)` Decide whether to emit a separate conversion instruction. |
+| `int` to `float` conversion quadruples | Mostafa | Done for expressions and stores (`INTTOFLOAT`); `TODO(Ali)`: call `convert_to` for arguments, returns and field stores |
 | Extra control-flow checks (e.g. `break` outside a loop, duplicate `case`) | Amira | `TODO(Amira)` |
 | Extra function and constructor checks | Ali | `TODO(Ali)` |

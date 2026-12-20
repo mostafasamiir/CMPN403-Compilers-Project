@@ -1,0 +1,19 @@
+line 5: semantic error: type mismatch in assignment to 'i': expected int, got float
+Syntax errors: 0
+Semantic errors: 1
+Quadruples (incomplete)
+(=, 5, -, i)
+(/, i, 2, $t1)
+(INTTOFLOAT, $t1, -, $t2)
+(=, $t2, -, f)
+(-, i, 1, $t3)
+(INTTOFLOAT, $t3, -, $t4)
+(/, f, $t4, f)
+(-, f, 1.0, f)
+(INTTOFLOAT, i, -, $t5)
+(/, $t5, 2.0, $t6)
+(=, $t6, -, f)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 i variable int 0 2 1 1 0 0 -
+2 f variable float 0 3 1 1 0 0 -

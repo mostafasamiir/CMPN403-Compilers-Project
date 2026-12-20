@@ -37,10 +37,18 @@ Expr unresolved(void);
 Expr binary_expr(int line, const char *op, Expr left, Expr right);
 Expr unary_expr(int line, const char *op, Expr operand);
 
+/* Bonus: an int value used where a float is needed is converted first,
+ *   (INTTOFLOAT, value, -, $tN)
+ * and the float temporary is returned. Any other value comes back
+ * unchanged. Call it after the type check passes, before using the
+ * value: binary operators, stores, and (Member 4) arguments, returns
+ * and field stores. */
+Expr convert_to(Expr value, Type target);
+
 /* Assignment targets and statements.
  *   x = e      (=, e, -, x)
  *   x += e     (+, x, e, x)       and likewise -= *= /= %=
- *   x++ / x--  (+, x, 1, x) / (-, x, 1, x) */
+ *   x++ / x--  (+, x, 1, x) / (-, x, 1, x), using 1.0 for floats */
 Target write_target(const char *name, int line);
 bool assign(int line, Target target, const char *op, Expr value);
 void update(int line, Target target, const char *op);

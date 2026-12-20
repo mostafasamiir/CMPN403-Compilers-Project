@@ -105,7 +105,7 @@ bool declare_variable(const char *name, Type type, bool is_constant,
     if (type_is_error(type) || type_is_error(init->type) || !init->place
         || !check_assignment(line, type, init->type, context))
         return false;
-    emit("=", init->place, NULL, symbol_place(s));
+    emit("=", convert_to(*init, type).place, NULL, symbol_place(s));
     s->initialized = true;
     return true;
 }
@@ -160,6 +160,11 @@ Expr binary_expr(int line, const char *op, Expr left, Expr right)
     if (left.deferred || right.deferred) return unresolved();
     Type t = check_binary(line, op, left.type, right.type);
     if (type_is_error(t)) return failed_expr();
+    /* Comparisons return bool, so choose the conversion from the operands. */
+    if (left.type.kind == TYPE_FLOAT)
+        right = convert_to(right, left.type);
+    else if (right.type.kind == TYPE_FLOAT)
+        left = convert_to(left, right.type);
     const char *temp = new_temp();
     emit(op, left.place, right.place, temp);
     return (Expr){t, temp, false};
@@ -172,6 +177,18 @@ Expr unary_expr(int line, const char *op, Expr operand)
     const char *temp = new_temp();
     emit(strcmp(op, "-") == 0 ? "NEG" : "NOT", operand.place, NULL, temp);
     return (Expr){t, temp, false};
+}
+
+/* Literals are converted too, as in unoptimized intermediate code
+ * (t1 = inttofloat(60) in the lectures); folding them into 60.0 would
+ * be an optimization. */
+Expr convert_to(Expr value, Type target)
+{
+    if (target.kind != TYPE_FLOAT || value.type.kind != TYPE_INT || !value.place)
+        return value;
+    const char *temp = new_temp();
+    emit("INTTOFLOAT", value.place, NULL, temp);
+    return (Expr){target, temp, false};
 }
 
 /* ---- Assignments ------------------------------------------------ */
@@ -209,7 +226,7 @@ bool assign(int line, Target target, const char *op, Expr value)
         if (type_is_error(value.type) || !value.place
             || !check_assignment(line, target.type, value.type, context))
             return false;
-        emit("=", value.place, NULL, target.place);
+        emit("=", convert_to(value, target.type).place, NULL, target.place);
         target.symbol->initialized = true;
         return true;
     }
@@ -220,7 +237,7 @@ bool assign(int line, Target target, const char *op, Expr value)
     Type result = check_binary(line, operator_text, target.type, value.type);
     if (type_is_error(result) || !check_assignment(line, target.type, result, context))
         return false;
-    emit(operator_text, target.place, value.place, target.place);
+    emit(operator_text, target.place, convert_to(value, target.type).place, target.place);
     return true;
 }
 
@@ -232,7 +249,10 @@ void update(int line, Target target, const char *op)
         error_at(line, "operator '%s' cannot be applied to %s", op, type_name(target.type));
         return;
     }
-    emit(op[0] == '+' ? "+" : "-", target.place, "1", target.place);
+    /* The 1 is generated here, not written in the source, so a float
+     * target gets it as a float directly. */
+    emit(op[0] == '+' ? "+" : "-", target.place,
+         target.type.kind == TYPE_FLOAT ? "1.0" : "1", target.place);
 }
 
 /* ---- End of program --------------------------------------------- */
