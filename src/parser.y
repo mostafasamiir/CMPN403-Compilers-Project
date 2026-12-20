@@ -468,7 +468,8 @@ for_start
  *   }
  * ------------------------------------------------------------------- */
 switch_stmt
-    : SWITCH LPAREN expression RPAREN LBRACE case_list RBRACE
+    : SWITCH LPAREN expression RPAREN   { switch_begin($3); }
+      LBRACE case_list RBRACE           { switch_end(); }
     ;
 
 /* zero or more cases, one after another */
@@ -480,10 +481,15 @@ case_list
 /* one "case value:" or "default:", followed by its statements
  * (a case may have no statements:  case 3: case 4: x = 1; break;) */
 case_item
-    : CASE expression COLON
-    | CASE expression COLON statement_list
-    | DEFAULT COLON
-    | DEFAULT COLON statement_list
+    : case_label
+    | case_label statement_list
+    ;
+
+/* "case value:" (tests the value) or "default:" (no test) */
+case_label
+    : CASE                  { case_begin(); }
+      expression COLON      { case_test(@3.first_line, $3); }
+    | DEFAULT COLON         { default_label(@1.first_line); }
     ;
 
 /* ===================================================================== */
