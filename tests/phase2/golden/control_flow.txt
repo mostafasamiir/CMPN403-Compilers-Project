@@ -1,0 +1,18 @@
+// if-then, if-then-else, while, repeat-until and for, with break and continue.
+int n = 0;
+int sum = 0;
+if (n == 0) then n = 1;
+if (n > 5) then { sum = 1; } else { sum = 2; }
+while (n < 10) {
+    n++;
+    if (n == 3) then { continue; }
+    if (n == 7) then { break; }
+    sum += n;
+}
+repeat {
+    n--;
+} until (n <= 0);
+for (int i = 0; i < 3; i++) {
+    if (i == 1) then { continue; }
+    sum += i;
+}

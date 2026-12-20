@@ -1,0 +1,8 @@
+// A syntax error in a nested block: the parser skips to the end of the
+// outer block, closes its scopes, and the next statements are global again.
+int x = 1;
+{ int a = 1; { a = ; } }
+x = 2;
+int z = ;
+int after = 3;
+while (after > 0) { after--; }

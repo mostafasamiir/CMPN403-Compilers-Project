@@ -1,0 +1,35 @@
+Syntax errors: 0
+Semantic errors: 0
+Quadruples
+(=, 1, -, x)
+(=, 2.5, -, x#2)
+(+, x#2, 1.0, $t1)
+(=, $t1, -, x#2)
+(=, 3, -, y)
+(+, y, 1, y)
+(=, 4, -, y#4)
+(+, y#4, 1, y#4)
+(+, x, 1, $t2)
+(=, $t2, -, x)
+(=, 0, -, i)
+(LABEL, -, -, $L1)
+(<, i, 2, $t3)
+(JF, $t3, -, $L4)
+(JMP, -, -, $L3)
+(LABEL, -, -, $L2)
+(+, i, 1, i)
+(JMP, -, -, $L1)
+(LABEL, -, -, $L3)
+(+, x, i, x)
+(JMP, -, -, $L2)
+(LABEL, -, -, $L4)
+(=, 9, -, i#6)
+(+, i#6, 1, i#6)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 x variable int 0 2 1 1 0 0 -
+2 x variable float 1 4 1 1 0 0 -
+3 y variable int 2 6 1 1 0 0 -
+4 y variable int 3 7 1 1 0 0 -
+5 i variable int 4 10 1 1 0 0 -
+6 i variable int 0 11 1 1 0 0 -
