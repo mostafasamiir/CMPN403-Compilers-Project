@@ -83,17 +83,17 @@ The `int` values meeting a `float` on lines 2 and 3 are converted first (`INTTOF
 
 ## 2. Tools and technologies
 
-| Tool | Version used | Purpose |
-|---|---|---|
-| Flex (`win_flex` on Windows) | 2.6.4 | Generates the lexer from `src/lexer.l` |
-| GNU Bison (`win_bison` on Windows) | 3.8.2 | Generates the LALR(1) parser from `src/parser.y` |
-| GCC (MinGW-w64 on Windows) | 16.2.0 | Compiles the generated C with the C modules, as `-std=gnu11 -Wall -Wextra` |
-| C (GNU C11) | | Semantic modules: symbol table, quadruples, types, checks |
-| GNU Make / `build.bat` | | Build on Linux / Windows |
-| `make test` / `run_tests.bat` | | Test runners on Linux / Windows |
-| Git and GitHub | | Version control and pull requests |
+| Tool | Windows | Linux | Purpose |
+|---|---|---|---|
+| Flex | 2.6.4 (`win_flex`) | 2.6.4 | Generates the lexer from `src/lexer.l` |
+| GNU Bison | 3.8.2 (`win_bison`) | 3.8.2 | Generates the LALR(1) parser from `src/parser.y` |
+| GCC | 16.2.0 (MinGW-w64) | 13.3.0 | Compiles the generated C with the C modules, as `-std=gnu11 -Wall -Wextra` |
+| GNU Make | | 4.3 | Builds and runs the tests on Linux (`make`, `make test`) |
+| `build.bat` / `run_tests.bat` | | | Build and test on Windows |
+| C (GNU C11) | | | Semantic modules: symbol table, quadruples, types, checks |
+| Git and GitHub | | | Version control and pull requests |
 
-> `TODO(Adam)`: confirm the Linux versions of Flex, Bison and GCC used for the final build.
+The Linux versions are from Ubuntu 24.04 (under WSL), where a clean build passes the full `make test` suite with no compiler warnings; the Windows build passes `run_tests.bat` the same way.
 
 ### Source files
 
