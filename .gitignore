@@ -7,3 +7,4 @@ compiler
 /infrastructure_test
 /types_test
 tests/try.txt
+/out.txt
