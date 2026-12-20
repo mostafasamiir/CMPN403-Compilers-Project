@@ -196,6 +196,8 @@ Example, `x = a + b * c;`:
 
 [`tests/phase2/golden/`](../tests/phase2/golden) holds programs with their exact expected output: diagnostics, quadruples and symbol table.
 
+Both test runners also check the compiler's exit code. A nonzero syntax or semantic error count in the expected report requires exit code 1. Warnings alone require exit code 0.
+
 | File | Checks |
 |---|---|
 | `expressions.txt` | precedence, parentheses, unary and logical operators, temporaries, unused warnings |

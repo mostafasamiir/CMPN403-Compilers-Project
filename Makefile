@@ -44,8 +44,13 @@ test: $(TARGET) infrastructure_test types_test
 		else test $$? -eq 1; echo "PASS (invalid): $$file"; fi; \
 	done; \
 	for file in tests/phase2/golden/*.txt; do \
-		./$(TARGET) "$$file" > golden.out 2>&1 || true; \
-		if diff --strip-trailing-cr -u "$${file%.txt}.expected" golden.out; then echo "PASS (golden): $$file"; \
+		expected="$${file%.txt}.expected"; want=0; actual=0; \
+		if grep -Eq '^(Syntax|Semantic) errors: [1-9]' "$$expected"; then want=1; fi; \
+		./$(TARGET) "$$file" > golden.out 2>&1 || actual=$$?; \
+		if test "$$actual" -ne "$$want"; then \
+			echo "FAIL (golden): $$file (expected exit $$want, got $$actual)"; rm -f golden.out; exit 1; \
+		fi; \
+		if diff --strip-trailing-cr -u "$$expected" golden.out; then echo "PASS (golden): $$file"; \
 		else echo "FAIL (golden): $$file"; rm -f golden.out; exit 1; fi; \
 	done; \
 	rm -f golden.out
