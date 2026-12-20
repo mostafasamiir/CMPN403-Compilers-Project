@@ -16,8 +16,10 @@ Type declared_type(const char *name, int line);
 
 /* Declare one variable or constant of `type`. `init` is NULL when there
  * is no initializer. Reports a duplicate in the current scope and an
- * incompatible initializer, and emits (=, value, -, name). */
-void declare_variable(const char *name, Type type, bool is_constant,
+ * incompatible initializer, and emits (=, value, -, name).
+ * Both declare_variable and assign return false when the parser
+ * should discard the right-hand side's temporary instructions. */
+bool declare_variable(const char *name, Type type, bool is_constant,
                       const Expr *init, int line);
 
 /* Operands of an expression. */
@@ -40,7 +42,7 @@ Expr unary_expr(int line, const char *op, Expr operand);
  *   x += e     (+, x, e, x)       and likewise -= *= /= %=
  *   x++ / x--  (+, x, 1, x) / (-, x, 1, x) */
 Target write_target(const char *name, int line);
-void assign(int line, Target target, const char *op, Expr value);
+bool assign(int line, Target target, const char *op, Expr value);
 void update(int line, Target target, const char *op);
 
 /* After the whole program: warn about variables, constants and objects

@@ -1,0 +1,28 @@
+line 2: semantic error: type mismatch in assignment to 'u': expected int, got float
+line 3: semantic error: variable 'u' is used before being initialized
+line 4: semantic error: variable 'u' is used before being initialized
+line 5: semantic error: operator '*' cannot be applied to int and string
+line 6: semantic error: undeclared variable 'missing'
+line 8: semantic error: cannot assign to constant 'n'
+line 5: warning: variable 'b' is declared but never used
+line 9: warning: variable 'f' is declared but never used
+Syntax errors: 0
+Semantic errors: 6
+Quadruples (incomplete)
+(+, 2, 3, $t1)
+(=, $t1, -, a)
+(+, a, 4, $t2)
+(=, $t2, -, c)
+(+, 2, 3, $t3)
+(=, $t3, -, n)
+(=, 1234567.89, -, f)
+(+, c, n, $t4)
+(=, $t4, -, u)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 u variable int 0 1 1 1 0 0 -
+2 a variable int 0 5 1 1 0 0 -
+3 b variable int 0 5 0 0 0 0 -
+4 c variable int 0 5 1 1 0 0 -
+5 n constant int 0 7 1 1 0 0 -
+6 f variable float 0 9 1 0 0 0 -

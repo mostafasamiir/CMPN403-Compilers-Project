@@ -1,6 +1,8 @@
 /* Declarations, variables, assignments and expressions (owner: Mostafa).
  * Rules and quadruples are described in docs/types.md. */
 #include "semantics.h"
+#include <float.h>
+#include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
 
@@ -61,12 +63,17 @@ static bool holds_value(SymbolKind kind)
 /* A read of `s`: mark it used and require a value for plain variables
  * and objects. Parameters and attributes always have one. Initialization
  * is tracked in source order, not per control-flow path. */
-static void note_read(Symbol *s, int line)
+static bool note_read(Symbol *s, int line)
 {
     s->used = true;
-    if ((s->kind == VARIABLE || s->kind == OBJECT) && !s->initialized)
+    if (type_is_error(type_of_symbol(s))) return false;
+    if (s->kind == CONSTANT && !s->initialized) return false;
+    if ((s->kind == VARIABLE || s->kind == OBJECT) && !s->initialized) {
         error_at(line, "%s '%s' is used before being initialized",
                  kind_word(s->kind), s->name);
+        return false;
+    }
+    return true;
 }
 
 /* ---- Declarations ----------------------------------------------- */
@@ -78,7 +85,7 @@ Type declared_type(const char *name, int line)
     return t;
 }
 
-void declare_variable(const char *name, Type type, bool is_constant,
+bool declare_variable(const char *name, Type type, bool is_constant,
                       const Expr *init, int line)
 {
     SymbolKind kind = is_constant ? CONSTANT
@@ -86,23 +93,28 @@ void declare_variable(const char *name, Type type, bool is_constant,
     Symbol *s = insert_symbol(name, kind, type_name(type), line);
     if (!s) {
         error_at(line, "'%s' is already declared in this scope", name);
-        return;
+        return false;
     }
     if (type.kind == TYPE_CLASS) s->class_type = (Symbol *)type.cls;
-    if (!init) return;
+    if (!init) return true;
+    /* A call stub represents a value whose type is still unknown. */
+    if (init->deferred && !type_is_error(type)) s->initialized = true;
 
-    s->initialized = true;
     char context[128];
     snprintf(context, sizeof context, "initializer of '%s'", name);
-    if (check_assignment(line, type, init->type, context)
-        && !type_is_error(type) && init->place)
-        emit("=", init->place, NULL, symbol_place(s));
+    if (type_is_error(type) || type_is_error(init->type) || !init->place
+        || !check_assignment(line, type, init->type, context))
+        return false;
+    emit("=", init->place, NULL, symbol_place(s));
+    s->initialized = true;
+    return true;
 }
 
 /* ---- Operands --------------------------------------------------- */
 
-Expr literal(TypeKind kind, const char *text) { return (Expr){type_of(kind), text}; }
-Expr unresolved(void) { return (Expr){type_error(), NULL}; }
+Expr literal(TypeKind kind, const char *text) { return (Expr){type_of(kind), text, false}; }
+Expr unresolved(void) { return (Expr){type_error(), NULL, true}; }
+static Expr failed_expr(void) { return (Expr){type_error(), NULL, false}; }
 
 Expr int_literal(long value)
 {
@@ -115,7 +127,11 @@ Expr float_literal(double value)
 {
     /* Keep a decimal point so 1.0 is not shown as the integer 1. */
     char text[40];
-    snprintf(text, sizeof text, "%g", value);
+    /* Increase precision only when the short spelling changes the value. */
+    for (int digits = 6; digits <= DBL_DECIMAL_DIG; ++digits) {
+        snprintf(text, sizeof text, "%.*g", digits, value);
+        if (strtod(text, NULL) == value) break;
+    }
     if (!strpbrk(text, ".eni")) strcat(text, ".0");
     return literal(TYPE_FLOAT, save_text(text));
 }
@@ -125,34 +141,37 @@ Expr read_variable(const char *name, int line)
     Symbol *s = lookup(name);
     if (!s) {
         error_at(line, "undeclared variable '%s'", name);
-        return unresolved();
+        return failed_expr();
     }
     if (!holds_value(s->kind)) {
         error_at(line, "'%s' is not a variable", name);
-        return unresolved();
+        return failed_expr();
     }
-    note_read(s, line);
-    return (Expr){type_of_symbol(s), symbol_place(s)};
+    if (!note_read(s, line)) return failed_expr();
+    return (Expr){type_of_symbol(s), symbol_place(s), false};
 }
 
 /* ---- Operators -------------------------------------------------- */
 
 Expr binary_expr(int line, const char *op, Expr left, Expr right)
 {
+    if (type_is_error(left.type) && !left.deferred) return left;
+    if (type_is_error(right.type) && !right.deferred) return right;
+    if (left.deferred || right.deferred) return unresolved();
     Type t = check_binary(line, op, left.type, right.type);
-    if (type_is_error(t)) return unresolved();
+    if (type_is_error(t)) return failed_expr();
     const char *temp = new_temp();
     emit(op, left.place, right.place, temp);
-    return (Expr){t, temp};
+    return (Expr){t, temp, false};
 }
 
 Expr unary_expr(int line, const char *op, Expr operand)
 {
     Type t = check_unary(line, op, operand.type);
-    if (type_is_error(t)) return unresolved();
+    if (type_is_error(t)) return operand.deferred ? unresolved() : failed_expr();
     const char *temp = new_temp();
     emit(strcmp(op, "-") == 0 ? "NEG" : "NOT", operand.place, NULL, temp);
-    return (Expr){t, temp};
+    return (Expr){t, temp, false};
 }
 
 /* ---- Assignments ------------------------------------------------ */
@@ -177,33 +196,38 @@ Target write_target(const char *name, int line)
     return (Target){type_of_symbol(s), symbol_place(s), NULL, s};
 }
 
-void assign(int line, Target target, const char *op, Expr value)
+bool assign(int line, Target target, const char *op, Expr value)
 {
     /* The target already failed, or is a field still to be resolved. */
-    if (type_is_error(target.type) || !target.symbol) return;
+    if (type_is_error(target.type) || !target.symbol) return false;
 
     char context[128];
     snprintf(context, sizeof context, "assignment to '%s'", target.symbol->name);
 
     if (strcmp(op, "=") == 0) {
+        if (value.deferred) target.symbol->initialized = true;
+        if (type_is_error(value.type) || !value.place
+            || !check_assignment(line, target.type, value.type, context))
+            return false;
+        emit("=", value.place, NULL, target.place);
         target.symbol->initialized = true;
-        if (check_assignment(line, target.type, value.type, context) && value.place)
-            emit("=", value.place, NULL, target.place);
-        return;
+        return true;
     }
 
     /* x op= e reads x, applies op, and stores the result back. */
     const char operator_text[2] = {op[0], '\0'};
-    note_read(target.symbol, line);
+    if (!note_read(target.symbol, line)) return false;
     Type result = check_binary(line, operator_text, target.type, value.type);
-    if (!type_is_error(result) && check_assignment(line, target.type, result, context))
-        emit(operator_text, target.place, value.place, target.place);
+    if (type_is_error(result) || !check_assignment(line, target.type, result, context))
+        return false;
+    emit(operator_text, target.place, value.place, target.place);
+    return true;
 }
 
 void update(int line, Target target, const char *op)
 {
     if (type_is_error(target.type) || !target.symbol) return;
-    note_read(target.symbol, line);
+    if (!note_read(target.symbol, line)) return;
     if (!type_is_numeric(target.type)) {
         error_at(line, "operator '%s' cannot be applied to %s", op, type_name(target.type));
         return;

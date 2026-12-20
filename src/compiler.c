@@ -101,6 +101,20 @@ Symbol *insert_symbol(const char *name, SymbolKind kind, const char *type, int l
 
 const Quad *first_quad(void) { return quads; }
 
+QuadMark mark_quads(void) { return (QuadMark){last_quad, temps}; }
+
+void discard_quads_since(QuadMark mark)
+{
+    Quad **link = mark.tail ? &mark.tail->next : &quads;
+    while (*link) {
+        Quad *q = *link;
+        *link = q->next;
+        free(q);
+    }
+    last_quad = mark.tail;
+    temps = mark.temps;
+}
+
 Quad *emit(const char *op, const char *arg1, const char *arg2, const char *result)
 {
     /* Copy operands so callers can reuse their formatting buffers. */
@@ -168,11 +182,7 @@ void compiler_cleanup(void)
         free(symbols);
         symbols = next;
     }
-    while (quads) {
-        Quad *next = quads->next;
-        free(quads);
-        quads = next;
-    }
+    discard_quads_since((QuadMark){0});
     while (scopes) {
         ScopeNode *next = scopes->next;
         free(scopes);

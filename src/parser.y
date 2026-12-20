@@ -36,6 +36,7 @@ static Type declaring;
     Type type;              /* type                          */
     Expr expr;              /* expression, primary, ...      */
     Target target;          /* lvalue                        */
+    QuadMark mark;
     const char *op;         /* assign_op: "=", "+=", ...     */
 }
 
@@ -43,6 +44,8 @@ static Type declaring;
 %type <expr> expression primary call member_access method_call object_creation
 %type <target> lvalue
 %type <op> assign_op
+%type <mark> rhs_start
+%destructor { discard_quads_since($$); } rhs_start
 
 /* Keep these names synchronized with docs/tokens.md and src/lexer.l. */
 %token INT "int" FLOAT_TYPE "float" CHAR_TYPE "char" STRING_TYPE "string"
@@ -198,8 +201,14 @@ type
  * ------------------------------------------------------------------- */
 var_decl
     : type { declaring = $1; } declarator_list
-    | CONST type IDENTIFIER ASSIGN expression
-        { declare_variable($3, $2, true, &$5, @3.first_line); }
+    | CONST type IDENTIFIER ASSIGN rhs_start expression
+        { if (!declare_variable($3, $2, true, &$6, @3.first_line)) discard_quads_since($5); }
+    ;
+
+/* Keep earlier declarators when only one initializer fails. The destructor
+ * also discards partial expressions popped during syntax recovery. */
+rhs_start
+    : %empty { $$ = mark_quads(); }
     ;
 
 /* Comma-separated declarators: a, b = 2, c */
@@ -214,8 +223,8 @@ declarator_list
 declarator
     : IDENTIFIER
         { declare_variable($1, declaring, false, NULL, @1.first_line); }
-    | IDENTIFIER ASSIGN expression
-        { declare_variable($1, declaring, false, &$3, @1.first_line); }
+    | IDENTIFIER ASSIGN rhs_start expression
+        { if (!declare_variable($1, declaring, false, &$4, @1.first_line)) discard_quads_since($3); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -246,7 +255,8 @@ assign_op
  * which keeps expressions free of side effects and conflict-free.
  * ------------------------------------------------------------------- */
 assignment
-    : lvalue assign_op expression   { assign(@2.first_line, $1, $2, $3); }
+    : lvalue assign_op rhs_start expression
+        { if (!assign(@2.first_line, $1, $2, $4)) discard_quads_since($3); }
     | lvalue INCREMENT              { update(@2.first_line, $1, "++"); }
     | lvalue DECREMENT              { update(@2.first_line, $1, "--"); }
     ;

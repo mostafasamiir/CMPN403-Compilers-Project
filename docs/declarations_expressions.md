@@ -187,7 +187,8 @@ Example, `x = a + b * c;`:
 (=, $t2, -, x)
 ```
 
-- **No code for failed statements.** Nothing is emitted for a statement that failed a check, and the report then marks the quadruples incomplete.
+- **Failed assignments and initializers** discard their temporary calculations and leave the destination's initialization flag unchanged. In a comma-separated declaration, earlier valid initializers keep their instructions. Pending call and member checks still count as a value for initialization until their actions are implemented.
+- **Float operands** use enough significant digits to preserve the value read by the lexer.
 - **Shadowed names:** a name declared again in an inner scope appears as `x#7` (its symbol ID), so the two stay distinct.
 - **`&&` and `||`** are emitted as plain operators; they don't short-circuit.
 
@@ -200,6 +201,7 @@ Example, `x = a + b * c;`:
 | `expressions.txt` | precedence, parentheses, unary and logical operators, temporaries, unused warnings |
 | `assignments.txt` | compound assignments, `++`/`--`, `int` to `float`, constants |
 | `semantic_errors.txt` | one of each error above, reported once each, plus the resulting table |
+| `failed_stores.txt` | rejected writes, uninitialized updates, temporary numbering after errors, float precision |
 
 ### Waiting on other sections
 
