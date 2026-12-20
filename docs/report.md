@@ -32,7 +32,7 @@ The grammar accepts the following constructs.
 
 The full syntax is in [`language_spec.md`](language_spec.md).
 
-**Current implementation.** The compiler checks declarations, assignments and expressions and generates quadruples for them. The parser accepts blocks and control flow, but block scope entry and exit and control-flow jumps are still pending. Function and class registration, call checks and member access also await integration. A program can therefore pass syntax checks while producing incomplete code or diagnostics about names that the compiler has yet to register.
+**Current implementation.** The compiler checks declarations, assignments and expressions and generates quadruples for them. It opens and closes a scope for every block and generates labels and jumps for `if-then-else`, `while`, `repeat-until`, `for`, `switch`, `break` and `continue`. Function and class registration, call checks and member access also await integration. A program can therefore pass syntax checks while producing incomplete code or diagnostics about names that the compiler has yet to register.
 
 ### Example
 
@@ -104,8 +104,9 @@ The Linux versions are from Ubuntu 24.04 (under WSL), where a clean build passes
 | `src/compiler.c`, `compiler.h` | Adam | Symbol table, scopes, quadruple list, diagnostics, report |
 | `src/types.c`, `types.h` | Mostafa | Types and the shared type-compatibility rules |
 | `src/semantics.c`, `semantics.h` | Mostafa | Declarations, variable checks, expressions, assignments |
+| `src/control.c`, `control.h` | Amira | Block scopes, labels and jumps for control flow, control-flow checks |
 
-> `TODO(Amira, Ali)`: add your C modules here if you create any.
+> `TODO(Ali)`: add your C modules here if you create any.
 
 ---
 
@@ -292,10 +293,54 @@ When an initializer or assignment fails a semantic check, the compiler discards 
 
 ### Control flow
 
-> `TODO(Amira)`: one row per operation, each with a real example from the compiler:
-> - labels, conditional and unconditional jumps;
-> - how `if-then-else`, `while`, `repeat-until`, `for` and `switch` are laid out;
-> - where `break` and `continue` jump.
+| Quadruple | Description |
+|---|---|
+| `(LABEL, -, -, L)` | Marks a place that jumps can go to |
+| `(JMP, -, -, L)` | Always jump to label `L` |
+| `(JF, c, -, L)` | Jump to label `L` if `c` is false |
+| `(==, x, v, t)` | `switch`: `t = (x == v)`, one per `case` |
+
+| Construct | Layout (`cond` computes `c`) |
+|---|---|
+| `if (c) then S` | `cond` `(JF, c, -, L1)` `S` `(LABEL, -, -, L1)` |
+| `if (c) then S1 else S2` | `cond` `(JF, c, -, L1)` `S1` `(JMP, -, -, L2)` `(LABEL, -, -, L1)` `S2` `(LABEL, -, -, L2)` |
+| `while (c) S` | `(LABEL, -, -, L1)` `cond` `(JF, c, -, L2)` `S` `(JMP, -, -, L1)` `(LABEL, -, -, L2)` |
+| `repeat S until (c);` | `(LABEL, -, -, L1)` `S` `(LABEL, -, -, L2)` `cond` `(JF, c, -, L1)` `(LABEL, -, -, L3)` |
+| `for (I; c; U) S` | `I` `(LABEL, -, -, L1)` `cond` `(JF, c, -, L4)` `(JMP, -, -, L3)` `(LABEL, -, -, L2)` `U` `(JMP, -, -, L1)` `(LABEL, -, -, L3)` `S` `(JMP, -, -, L2)` `(LABEL, -, -, L4)` |
+| `switch (x)` | Per `case v:` `(==, x, v, t)` `(JF, t, -, Lnext)` `(LABEL, -, -, Lbody)`. A body without `break` falls through to the next body. `default:` has no test. |
+
+`break` jumps to the end of the nearest loop or `switch`. `continue` jumps to the condition of a `while`, the condition check of a `repeat-until` (`L2`), or the update of a `for` (`L2`).
+
+For `if (x > 0) then { y = 1; } else { y = 2; }`:
+
+```text
+(>, x, 0, $t1)
+(JF, $t1, -, $L1)
+(=, 1, -, y)
+(JMP, -, -, $L2)
+(LABEL, -, -, $L1)
+(=, 2, -, y)
+(LABEL, -, -, $L2)
+```
+
+For `for (int i = 0; i < 3; i++) { s += i; }`:
+
+```text
+(=, 0, -, i)
+(LABEL, -, -, $L1)
+(<, i, 3, $t1)
+(JF, $t1, -, $L4)
+(JMP, -, -, $L3)
+(LABEL, -, -, $L2)
+(+, i, 1, i)
+(JMP, -, -, $L1)
+(LABEL, -, -, $L3)
+(+, s, i, s)
+(JMP, -, -, $L2)
+(LABEL, -, -, $L4)
+```
+
+More examples, including `while` with `break`/`continue` and `switch` fall-through, are in [`control_flow_blocks.md`](control_flow_blocks.md).
 
 ### Functions, classes and objects
 
@@ -330,7 +375,17 @@ The compiler tracks initialization in source order, so an assignment inside a co
 
 ### Scopes and control flow
 
-> `TODO(Amira)`: checks and messages for blocks, conditions, `break`/`continue` and `switch`.
+Each `{` opens a scope and `}` closes it. A `for` loop has its own scope for a variable declared in its start part. An inner declaration hides an outer one only inside its block. Sibling blocks have separate scopes, and closed scopes stay in the printed symbol table.
+
+| Check | Example | Message |
+|---|---|---|
+| Condition is not `bool` | `if (x) then { }` with `int x` | `condition of 'if' must be bool, got int` (also `while`, `repeat-until`, `for`) |
+| `break` outside a loop or switch (bonus) | `break;` | `'break' is not inside a loop or switch` |
+| `continue` outside a loop (bonus) | `continue;` | `'continue' is not inside a loop` |
+| Duplicate `case` value (bonus) | `case 1: ... case 1:` | `duplicate case value 1` |
+| Two `default` labels (bonus) | `default: default:` | `more than one 'default' in a switch` |
+| `case` after `default` (bonus) | `default: ... case 2:` | `'case' after 'default' can never be reached; put 'default' last` |
+| `case` value of the wrong type | `case "s":` in a `switch` on an `int` | `operator '==' cannot be applied to int and string` |
 
 ### Functions, classes and objects
 
@@ -439,7 +494,14 @@ Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell
 | [`tests/phase2/recovery.txt`](../tests/phase2/recovery.txt) | 3 | 0 | 1 | The symbol table retains `valid` and `after`. |
 | [`tests/phase2/golden/semantic_errors.txt`](../tests/phase2/golden/semantic_errors.txt) | 0 | 9 | 1 | The rejected initializer for `v` leaves its initialization flag at 0. |
 
-> `TODO(Amira, Ali)`: add a line for your golden tests.
+The golden tests for scopes and control flow cover:
+- shadowing, sibling blocks, the restored outer name and the `for` scope (`scopes`);
+- every loop and `if` form with `break` and `continue` (`control_flow`);
+- `switch` tests, fall-through and `default` (`switch`);
+- every control-flow semantic check (`control_errors`);
+- recovery from a syntax error in a nested block (`block_recovery`).
+
+> `TODO(Ali)`: add a line for your golden tests.
 
 ---
 
@@ -450,5 +512,5 @@ Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell
 | Error for assigning to a constant | Mostafa | Done |
 | Constructors | Ali | Syntax done; `TODO(Ali)`: semantic actions |
 | `int` to `float` conversion quadruples | Mostafa | Done for expressions and stores (`INTTOFLOAT`); `TODO(Ali)`: call `convert_to` for arguments, returns and field stores |
-| Extra control-flow checks (e.g. `break` outside a loop, duplicate `case`) | Amira | `TODO(Amira)` |
+| Extra control-flow checks (`break`/`continue` outside a loop, duplicate `case`, two `default`s, `case` after `default`) | Amira | Done |
 | Extra function and constructor checks | Ali | `TODO(Ali)` |

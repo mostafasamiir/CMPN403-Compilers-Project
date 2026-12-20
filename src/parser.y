@@ -165,6 +165,7 @@ top_item
       {
           /* Keep discarding nested statements until the outer block closes. */
           if (brace_depth > 0) YYERROR;
+          reset_control();  /* close scopes and constructs left open */
           yyerrok;
       }
     | statement             /* Member 3 */
@@ -350,8 +351,8 @@ statement
     | repeat_stmt
     | for_stmt
     | switch_stmt
-    | BREAK SEMICOLON
-    | CONTINUE SEMICOLON
+    | BREAK SEMICOLON       { break_statement(@1.first_line); }
+    | CONTINUE SEMICOLON    { continue_statement(@1.first_line); }
     | return_stmt           /* added by Member 4: return x;  return; */
     ;
 
@@ -386,10 +387,15 @@ declaration_list
  * `{ c = 1; }` would give a shift/reduce conflict on the IDENTIFIER.
  * ------------------------------------------------------------------- */
 block
-    : LBRACE RBRACE
-    | LBRACE declaration_list RBRACE
-    | LBRACE statement_list RBRACE
-    | LBRACE declaration_list statement_list RBRACE
+    : block_open RBRACE                                  { close_block(); }
+    | block_open declaration_list RBRACE                 { close_block(); }
+    | block_open statement_list RBRACE                   { close_block(); }
+    | block_open declaration_list statement_list RBRACE  { close_block(); }
+    ;
+
+/* The `{` of a block: open its scope before anything inside is read. */
+block_open
+    : LBRACE                { open_block(); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -400,8 +406,13 @@ block
  * %nonassoc lines at the top of the file).
  * ------------------------------------------------------------------- */
 if_stmt
-    : IF LPAREN expression RPAREN THEN statement %prec LOWER_THAN_ELSE
-    | IF LPAREN expression RPAREN THEN statement ELSE statement
+    : if_head statement %prec LOWER_THAN_ELSE        { if_end(); }
+    | if_head statement ELSE { if_else(); } statement { if_end(); }
+    ;
+
+/* `if (cond) then`: test the condition before the then-part is read. */
+if_head
+    : IF LPAREN expression RPAREN THEN   { if_test(@3.first_line, $3); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -409,7 +420,9 @@ if_stmt
  *   while (i < 10) { i++; }
  * ------------------------------------------------------------------- */
 while_stmt
-    : WHILE LPAREN expression RPAREN statement
+    : WHILE                         { while_begin(); }
+      LPAREN expression RPAREN      { while_test(@4.first_line, $4); }
+      statement                     { while_end(); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -418,7 +431,11 @@ while_stmt
  *   repeat { i--; } until (i == 0);
  * ------------------------------------------------------------------- */
 repeat_stmt
-    : REPEAT statement UNTIL LPAREN expression RPAREN SEMICOLON
+    : REPEAT                        { repeat_begin(); }
+      statement
+      UNTIL                         { repeat_until(); }
+      LPAREN expression RPAREN SEMICOLON
+                                    { repeat_end(@7.first_line, $7); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -430,7 +447,11 @@ repeat_stmt
  * rules, which have no semicolon of their own.
  * ------------------------------------------------------------------- */
 for_stmt
-    : FOR LPAREN for_start SEMICOLON expression SEMICOLON assignment RPAREN statement
+    : FOR LPAREN                    { for_begin(); }
+      for_start SEMICOLON           { for_condition(); }
+      expression SEMICOLON          { for_step(@7.first_line, $7); }
+      assignment RPAREN             { for_body(); }
+      statement                     { for_end(); }
     ;
 
 for_start
@@ -447,7 +468,8 @@ for_start
  *   }
  * ------------------------------------------------------------------- */
 switch_stmt
-    : SWITCH LPAREN expression RPAREN LBRACE case_list RBRACE
+    : SWITCH LPAREN expression RPAREN   { switch_begin($3); }
+      LBRACE case_list RBRACE           { switch_end(); }
     ;
 
 /* zero or more cases, one after another */
@@ -459,10 +481,15 @@ case_list
 /* one "case value:" or "default:", followed by its statements
  * (a case may have no statements:  case 3: case 4: x = 1; break;) */
 case_item
-    : CASE expression COLON
-    | CASE expression COLON statement_list
-    | DEFAULT COLON
-    | DEFAULT COLON statement_list
+    : case_label
+    | case_label statement_list
+    ;
+
+/* "case value:" (tests the value) or "default:" (no test) */
+case_label
+    : CASE                  { case_begin(); }
+      expression COLON      { case_test(@3.first_line, $3); }
+    | DEFAULT COLON         { default_label(@1.first_line); }
     ;
 
 /* ===================================================================== */
