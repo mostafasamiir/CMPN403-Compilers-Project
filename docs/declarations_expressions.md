@@ -210,6 +210,7 @@ Both test runners also check the compiler's exit code. A nonzero syntax or seman
 | `chars.txt` | `char` declarations, copies and comparisons; `char` rejected in arithmetic, `++` and as `int` or `string` |
 | `unread.txt` | variables only ever assigned stay in the table and get the unused warning; `x++` and `x += e` count as reads |
 | `conversions.txt` | `INTTOFLOAT` in stores, mixed arithmetic and comparisons, compound assignment and `float` `++`; none for `int` only |
+| `conversion_order.txt` | integer versus mixed division, widening a computed divisor, rejected narrowing and `float` decrement |
 
 ### Waiting on other sections
 

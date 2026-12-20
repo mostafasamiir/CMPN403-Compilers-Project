@@ -160,12 +160,11 @@ Expr binary_expr(int line, const char *op, Expr left, Expr right)
     if (left.deferred || right.deferred) return unresolved();
     Type t = check_binary(line, op, left.type, right.type);
     if (type_is_error(t)) return failed_expr();
-    /* int with float: convert the int side, then apply the operator. */
-    if (type_is_numeric(left.type) && type_is_numeric(right.type)) {
-        Type wide = left.type.kind == TYPE_FLOAT ? left.type : right.type;
-        left = convert_to(left, wide);
-        right = convert_to(right, wide);
-    }
+    /* Comparisons return bool, so choose the conversion from the operands. */
+    if (left.type.kind == TYPE_FLOAT)
+        right = convert_to(right, left.type);
+    else if (right.type.kind == TYPE_FLOAT)
+        left = convert_to(left, right.type);
     const char *temp = new_temp();
     emit(op, left.place, right.place, temp);
     return (Expr){t, temp, false};

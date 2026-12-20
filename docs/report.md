@@ -273,6 +273,13 @@ Statements reuse these operations:
 (=, $t4, -, sum)
 ```
 
+The destination type affects the store. Each operator uses its own operands to determine when conversion occurs. With `int i = 5;`, the two divisions below produce different values.
+
+| Source | Order of operations | Stored value |
+|---|---|---|
+| `float f = i / 2;` | Divide two integers, then widen the quotient | `2.0` |
+| `float f = i / 2.0;` | Widen `i`, then divide two floats | `2.5` |
+
 Operators are emitted when the parser reduces them, so the order follows precedence and associativity. For `x = a + b * c;`:
 
 ```text
@@ -422,7 +429,7 @@ The golden tests for declarations and expressions cover:
 - rejected writes (`failed_stores`);
 - `char` (`chars`);
 - variables written but never read (`unread`);
-- `int` to `float` conversion (`conversions`).
+- `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
 Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). For a file-based demonstration, run the compiler on these three inputs from the repository root.
 

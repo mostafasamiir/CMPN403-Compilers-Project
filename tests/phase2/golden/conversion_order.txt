@@ -1,0 +1,7 @@
+// Integer division widens at the store. Mixed division widens before dividing.
+int i = 5;
+float f = i / 2;
+f /= i - 1;
+i += f + 2;
+f--;
+f = i / 2.0;

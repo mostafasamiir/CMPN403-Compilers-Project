@@ -46,7 +46,8 @@ Anything else is a type error. `string + string` is not allowed.
 
 - **Use `check_assignment`, `check_binary` and `check_unary` in grammar actions.** They report one semantic error when the rule fails, and return the result to pass upward.
 - `type_assignable`, `type_binary` and `type_unary` give the same answers without reporting. Use them when you only want to ask.
-- **After a check passes, call `convert_to(value, target_type)`** (in `semantics.h`) before using the value. When an `int` goes where a `float` is needed, it emits `(INTTOFLOAT, value, -, $tN)` and returns the float temporary; otherwise it returns the value unchanged. Expressions and stores already do this; calls, returns and field stores should too.
+- **Use `convert_to(value, target_type)` for a checked value with a valid operand.** It emits `(INTTOFLOAT, value, -, $tN)` for widening and returns the converted expression. Other values pass through unchanged. Use the returned operand for arguments, returns and field stores. A successful `check_assignment` alone is insufficient because it also accepts `TYPE_ERROR` to suppress duplicate diagnostics.
+- **Use `binary_expr` for mixed comparisons.** It widens the integer operand before comparing. The result type is `bool`, so using the result type as the conversion target would skip the conversion.
 - `type_named("Counter")` turns a type written in the source into a `Type`: a built-in keyword or a visible class, otherwise `TYPE_ERROR` (the caller reports "unknown type").
 - `type_of_symbol(s)` uses the bound `class_type` first, then the built-in type name. For functions and methods with no return type, pass `NULL` to `insert_symbol`. It stores `"-"`, which resolves to `TYPE_VOID`. The internal label `"void"` also works for these symbols. This lets the checker report an error for `int x = reset();` when `reset` returns nothing.
 
@@ -63,8 +64,12 @@ check_assignment(line, type_of(TYPE_INT), init.type, "initializer of 'n'");
 Type sum = check_binary(line, "+", target.type, value.type);
 check_assignment(line, target.type, sum, "assignment to 'x'");
 
-/* add(1, "two"): argument 2 of a call (Ali) */
-check_assignment(line, param_type, arg.type, "argument 2 of 'add'");
+/* Prepare argument 2 for a call. Skip emission on an earlier error. */
+if (!type_is_error(param_type) && !type_is_error(arg.type) && arg.place
+    && check_assignment(line, param_type, arg.type, "argument 2 of 'add'")) {
+    arg = convert_to(arg, param_type);
+    /* Use arg.place for the argument instruction. */
+}
 ```
 
 Messages look like:
