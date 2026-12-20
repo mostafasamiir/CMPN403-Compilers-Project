@@ -1,0 +1,22 @@
+class Acc {
+    int total = 0;
+
+    function int add(int n) {
+        while (n > 0) {
+            if (n > 5) then {
+                int bad = ;
+            }
+            n = n - 1;
+        }
+        return total;
+    }
+}
+
+function int after(int k) {
+    int local = k;
+    return local;
+}
+
+Acc a = new Acc();
+int ok = after(2);
+int again = a.add(1);

@@ -1,0 +1,116 @@
+line 7: semantic error: constructor 'Counter' with parameters (int) is already declared
+line 8: semantic error: constructor 'Counter2' must have the name of its class 'Counter'
+line 11: semantic error: method 'get' is already declared in this class
+line 13: semantic error: class 'Counter' is already declared in this scope
+line 18: semantic error: undeclared class 'Missing'
+line 19: semantic error: no constructor of class 'Counter' matches this call with 1 argument
+line 20: semantic error: no constructor of class 'Counter' matches this call with 0 arguments
+line 21: semantic error: class 'Plain' has no constructor, so 'new Plain' takes no arguments
+line 22: semantic error: type mismatch in argument 1 of 'Solo': expected int, got string
+line 23: semantic error: class 'Counter' has no attribute 'nope'
+line 24: semantic error: class 'Counter' has no attribute 'nope'
+line 25: semantic error: class 'Counter' has no method 'nope'
+line 26: semantic error: method 'Counter.add' expects 1 argument, got 0
+line 27: semantic error: type mismatch in argument 1 of 'Counter.add': expected int, got string
+line 28: semantic error: type mismatch in assignment to 'value': expected int, got string
+line 29: semantic error: cannot assign to constant 'MAX'
+line 30: semantic error: 'get' is a method of class 'Counter'; call it with ()
+line 31: semantic error: 'value' is an attribute of class 'Counter', not a method
+line 32: semantic error: 'get' is a method of class 'Counter'; call it with ()
+line 34: semantic error: cannot access member 'value' of a value of type int
+line 35: semantic error: cannot call method 'get' on a value of type int
+line 36: semantic error: undeclared variable 'unknown'
+line 37: semantic error: undeclared variable 'unknown'
+line 39: semantic error: object 'later' is used before being initialized
+line 40: semantic error: 'this' can only be used inside a class
+line 17: warning: object 'p' is declared but never used
+line 18: warning: object 'ghost' is declared but never used
+line 19: warning: object 'bad' is declared but never used
+line 20: warning: object 'none' is declared but never used
+line 21: warning: object 'extra' is declared but never used
+line 22: warning: object 'solo' is declared but never used
+line 24: warning: variable 'n' is declared but never used
+line 32: warning: variable 'k' is declared but never used
+line 40: warning: variable 't' is declared but never used
+Syntax errors: 0
+Semantic errors: 25
+Quadruples (incomplete)
+(CLASS, Counter, -, -)
+(=, 100, -, MAX)
+(FUNC, Counter.new, -, -)
+(FORMAL, start, -, -)
+(=, start, -, value)
+(ENDFUNC, Counter.new, -, -)
+(FUNC, Counter.new#2, -, -)
+(FORMAL, a, -, -)
+(FORMAL, b, -, -)
+(=, a, -, value)
+(ENDFUNC, Counter.new#2, -, -)
+(FUNC, Counter.new#3, -, -)
+(FORMAL, c, -, -)
+(=, c, -, value)
+(ENDFUNC, Counter.new#3, -, -)
+(FUNC, Counter2, -, -)
+(FORMAL, d, -, -)
+(ENDFUNC, Counter2, -, -)
+(FUNC, Counter.get, -, -)
+(RETURN, value, -, -)
+(ENDFUNC, Counter.get, -, -)
+(FUNC, Counter.add, -, -)
+(FORMAL, n, -, -)
+(+, value, n, value)
+(ENDFUNC, Counter.add, -, -)
+(FUNC, Counter.get, -, -)
+(RETURN, 0, -, -)
+(ENDFUNC, Counter.get, -, -)
+(ENDCLASS, Counter, -, -)
+(CLASS, Counter, -, -)
+(ENDCLASS, Counter, -, -)
+(CLASS, Plain, -, -)
+(ENDCLASS, Plain, -, -)
+(CLASS, Solo, -, -)
+(FUNC, Solo.new, -, -)
+(FORMAL, a#19, -, -)
+(ENDFUNC, Solo.new, -, -)
+(ENDCLASS, Solo, -, -)
+(NEW, Counter, -, $t1)
+(PARAM, $t1, -, -)
+(PARAM, 1, -, -)
+(CALL, Counter.new, 2, -)
+(=, $t1, -, c#20)
+(NEW, Plain, -, $t2)
+(=, $t2, -, p)
+(=, 5, -, i)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 Counter class - 0 2 1 0 0 1 -
+2 value attribute int 1 3 1 1 1 0 -
+3 MAX constant int 1 4 1 1 1 0 -
+4 new constructor - 1 5 1 0 1 2 (int)
+5 start parameter int 2 5 1 1 0 0 -
+6 new#2 constructor - 1 6 1 0 1 3 (int,int)
+7 a parameter int 3 6 1 1 0 0 -
+8 b parameter int 3 6 1 0 0 0 -
+9 new#3 constructor - 1 7 1 0 1 4 (int)
+10 c parameter int 4 7 1 1 0 0 -
+11 d parameter int 5 8 1 0 0 0 -
+12 get method int 1 9 1 0 1 6 ()
+13 add method - 1 10 1 0 1 7 (int)
+14 n parameter int 7 10 1 1 0 0 -
+15 Plain class - 0 14 1 0 0 10 -
+16 x attribute int 10 14 0 0 15 0 -
+17 Solo class - 0 15 1 0 0 11 -
+18 new constructor - 11 15 1 0 17 12 (int)
+19 a parameter int 12 15 1 0 0 0 -
+20 c object Counter 0 16 1 1 0 0 -
+21 p object Plain 0 17 1 0 0 0 -
+22 ghost object Counter 0 18 1 0 0 0 -
+23 bad object Counter 0 19 1 0 0 0 -
+24 none object Counter 0 20 1 0 0 0 -
+25 extra object Plain 0 21 1 0 0 0 -
+26 solo object Solo 0 22 1 0 0 0 -
+27 n variable int 0 24 1 0 0 0 -
+28 k variable int 0 32 1 0 0 0 -
+29 i variable int 0 33 1 1 0 0 -
+30 later object Counter 0 38 0 1 0 0 -
+31 t variable int 0 40 1 0 0 0 -

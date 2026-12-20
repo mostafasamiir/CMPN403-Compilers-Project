@@ -18,8 +18,8 @@ $(PARSER_C) $(PARSER_H) &: src/parser.y
 $(LEXER_C): src/lexer.l $(PARSER_H)
 	$(FLEX) -o $(LEXER_C) src/lexer.l
 
-$(TARGET): $(PARSER_C) $(LEXER_C) src/compiler.c src/compiler.h src/types.c src/types.h src/semantics.c src/semantics.h src/control.c src/control.h
-	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C) src/compiler.c src/types.c src/semantics.c src/control.c
+$(TARGET): $(PARSER_C) $(LEXER_C) src/compiler.c src/compiler.h src/types.c src/types.h src/semantics.c src/semantics.h src/control.c src/control.h src/classes.c src/classes.h
+	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C) src/compiler.c src/types.c src/semantics.c src/control.c src/classes.c
 
 infrastructure_test: tests/phase2/infrastructure.c src/compiler.c src/compiler.h
 	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/infrastructure.c src/compiler.c
@@ -27,9 +27,13 @@ infrastructure_test: tests/phase2/infrastructure.c src/compiler.c src/compiler.h
 types_test: tests/phase2/types.c src/types.c src/types.h src/compiler.c src/compiler.h
 	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/types.c src/types.c src/compiler.c
 
-test: $(TARGET) infrastructure_test types_test
+classes_test: tests/phase2/classes.c src/classes.c src/classes.h src/control.c src/control.h src/semantics.c src/semantics.h src/types.c src/types.h src/compiler.c src/compiler.h
+	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/classes.c src/classes.c src/control.c src/semantics.c src/types.c src/compiler.c
+
+test: $(TARGET) infrastructure_test types_test classes_test
 	./infrastructure_test
 	./types_test 2>/dev/null
+	./classes_test 2>/dev/null
 	@set -eu; report=$$(./$(TARGET) tests/phase2/recovery.txt 2>&1 || test $$? -eq 1); \
 	for pattern in "line 1: syntax error" "line 3: syntax error" "line 4: syntax error" "Syntax errors: 3"; do \
 		echo "$$report" | grep -F "$$pattern"; \
@@ -56,4 +60,4 @@ test: $(TARGET) infrastructure_test types_test
 	rm -f golden.out
 
 clean:
-	rm -f $(PARSER_C) $(PARSER_H) $(LEXER_C) $(TARGET) infrastructure_test types_test
+	rm -f $(PARSER_C) $(PARSER_H) $(LEXER_C) $(TARGET) infrastructure_test types_test classes_test

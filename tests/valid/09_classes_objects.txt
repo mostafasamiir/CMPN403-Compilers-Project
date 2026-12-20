@@ -23,15 +23,16 @@ class Counter {
         return this.value;
     }
 
+    // a method must be declared before it is called, so reset comes first
+    function reset() {
+        this.value = 0;
+    }
+
     function increment() {
         this.value += this.step;
         if (this.value > this.MAX) then {
             this.reset();
         }
-    }
-
-    function reset() {
-        this.value = 0;
     }
 }
 

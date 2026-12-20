@@ -1,0 +1,101 @@
+line 9: warning: variable 'big' is declared but never used
+line 10: warning: variable 'h' is declared but never used
+line 13: warning: variable 'ok' is declared but never used
+line 14: warning: variable 'mixed' is declared but never used
+Syntax errors: 0
+Semantic errors: 0
+Quadruples
+(FUNC, square, -, -)
+(FORMAL, n, -, -)
+(*, n, n, $t1)
+(RETURN, $t1, -, -)
+(ENDFUNC, square, -, -)
+(FUNC, scale, -, -)
+(FORMAL, x, -, -)
+(FORMAL, k, -, -)
+(INTTOFLOAT, k, -, $t2)
+(*, x, $t2, $t3)
+(RETURN, $t3, -, -)
+(ENDFUNC, scale, -, -)
+(FUNC, half, -, -)
+(FORMAL, n#7, -, -)
+(INTTOFLOAT, n#7, -, $t4)
+(RETURN, $t4, -, -)
+(ENDFUNC, half, -, -)
+(FUNC, greet, -, -)
+(FORMAL, name, -, -)
+(FORMAL, loud, -, -)
+(RETURN, -, -, -)
+(ENDFUNC, greet, -, -)
+(FUNC, fact, -, -)
+(FORMAL, n#12, -, -)
+(-, n#12, 1, $t5)
+(PARAM, $t5, -, -)
+(CALL, fact, 1, $t6)
+(*, n#12, $t6, $t7)
+(RETURN, $t7, -, -)
+(ENDFUNC, fact, -, -)
+(FUNC, both, -, -)
+(FORMAL, a, -, -)
+(FORMAL, b, -, -)
+(&&, a, b, $t8)
+(RETURN, $t8, -, -)
+(ENDFUNC, both, -, -)
+(PARAM, 3, -, -)
+(CALL, square, 1, $t9)
+(=, $t9, -, nine)
+(INTTOFLOAT, 2, -, $t10)
+(PARAM, $t10, -, -)
+(PARAM, 3, -, -)
+(CALL, scale, 2, $t11)
+(=, $t11, -, big)
+(PARAM, nine, -, -)
+(CALL, half, 1, $t12)
+(=, $t12, -, h)
+(PARAM, "hi", -, -)
+(PARAM, true, -, -)
+(CALL, greet, 2, -)
+(+, nine, 1, $t13)
+(PARAM, $t13, -, -)
+(CALL, fact, 1, $t14)
+(=, $t14, -, f)
+(>, nine, 1, $t15)
+(<, f, 0, $t16)
+(NOT, $t16, -, $t17)
+(PARAM, $t15, -, -)
+(PARAM, $t17, -, -)
+(CALL, both, 2, $t18)
+(&&, $t18, true, $t19)
+(=, $t19, -, ok)
+(PARAM, 2, -, -)
+(CALL, square, 1, $t20)
+(PARAM, 3, -, -)
+(CALL, square, 1, $t21)
+(INTTOFLOAT, $t20, -, $t22)
+(PARAM, $t22, -, -)
+(PARAM, $t21, -, -)
+(CALL, scale, 2, $t23)
+(=, $t23, -, mixed)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 square function int 0 2 1 0 0 1 (int)
+2 n parameter int 1 2 1 1 0 0 -
+3 scale function float 0 3 1 0 0 2 (float,int)
+4 x parameter float 2 3 1 1 0 0 -
+5 k parameter int 2 3 1 1 0 0 -
+6 half function float 0 4 1 0 0 3 (int)
+7 n parameter int 3 4 1 1 0 0 -
+8 greet function - 0 5 1 0 0 4 (string,bool)
+9 name parameter string 4 5 1 0 0 0 -
+10 loud parameter bool 4 5 1 0 0 0 -
+11 fact function int 0 6 1 0 0 5 (int)
+12 n parameter int 5 6 1 1 0 0 -
+13 both function bool 0 7 1 0 0 6 (bool,bool)
+14 a parameter bool 6 7 1 1 0 0 -
+15 b parameter bool 6 7 1 1 0 0 -
+16 nine variable int 0 8 1 1 0 0 -
+17 big variable float 0 9 1 0 0 0 -
+18 h variable float 0 10 1 0 0 0 -
+19 f variable int 0 12 1 1 0 0 -
+20 ok variable bool 0 13 1 0 0 0 -
+21 mixed variable float 0 14 1 0 0 0 -

@@ -1,0 +1,20 @@
+// One failing case per function check.
+function int add(int a, int b) { return a + b; }
+function nothing() { return; }
+function int dup(int n) { return n; }
+function int dup(int n) { return n; }
+function int twin(int a, int a) { return a; }
+function int bad() { return "text"; }
+function int needs() { return; }
+function int pointless() { }
+function stop() { return 1; }
+int x = add(1);
+int y = add(1, 2, 3);
+int z = add(1, "two");
+int w = missing(1);
+int v = nothing();
+int u = x();
+float s = add(1.5, 2);
+return 3;
+return;
+int leak = a;

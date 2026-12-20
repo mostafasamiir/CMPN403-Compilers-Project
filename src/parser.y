@@ -12,6 +12,7 @@ void yyerror(const char *message);
 %code requires {
 #include "compiler.h"
 #include "semantics.h"   /* types.h: Type, Expr, Target */
+#include "classes.h"     /* FieldRef */
 #include "control.h"     /* blocks, scopes and control flow */
 }
 
@@ -38,11 +39,15 @@ static Type declaring;
     Expr expr;              /* expression, primary, ...      */
     Target target;          /* lvalue                        */
     QuadMark mark;
+    FieldRef field;         /* member_access                 */
+    int count;              /* args, arg_list: how many      */
     const char *op;         /* assign_op: "=", "+=", ...     */
 }
 
 %type <type> type
-%type <expr> expression primary call member_access method_call object_creation
+%type <expr> expression primary call method_call object_creation
+%type <field> member_access
+%type <count> args arg_list
 %type <target> lvalue
 %type <op> assign_op
 %type <mark> rhs_start
@@ -165,7 +170,8 @@ top_item
       {
           /* Keep discarding nested statements until the outer block closes. */
           if (brace_depth > 0) YYERROR;
-          reset_control();  /* close scopes and constructs left open */
+          reset_control();     /* close scopes and constructs left open */
+          classes_recover();   /* forget the discarded function or class */
           yyerrok;
       }
     | statement             /* Member 3 */
@@ -236,8 +242,7 @@ declarator
  * ------------------------------------------------------------------- */
 lvalue
     : IDENTIFIER            { $$ = write_target($1, @1.first_line); }
-    | member_access         /* Member 4 resolves the field: stub until then */
-        { $$ = (Target){type_error(), NULL, NULL, NULL}; }
+    | member_access         { $$ = field_target($1, @1.first_line); }
     ;
 
 /* Simple and compound assignment operators: =  +=  -=  *=  /=  %= */
@@ -321,9 +326,9 @@ primary
     | STRING_LITERAL        { $$ = literal(TYPE_STRING, $1); }
     | BOOLEAN_LITERAL       { $$ = literal(TYPE_BOOL, $1 ? "true" : "false"); }
     | IDENTIFIER            { $$ = read_variable($1, @1.first_line); }
-    | THIS                  { $$ = unresolved(); }  /* Member 4 */
+    | THIS                  { $$ = this_expr(@1.first_line); }
     | call                  /* Member 4: f(a, b)      */
-    | member_access         /* Member 4: obj.attr     */
+    | member_access         { $$ = field_load($1); }  /* Member 4: obj.attr */
     | method_call           /* Member 4: obj.m(a)     */
     | object_creation       /* Member 4: new C(a)     */
     ;
@@ -529,8 +534,12 @@ case_label
  * The body is Member 3's `block`, so it may contain any statement.
  * ------------------------------------------------------------------- */
 function_decl
-    : FUNCTION type IDENTIFIER LPAREN params RPAREN block
-    | FUNCTION IDENTIFIER LPAREN params RPAREN block
+    : FUNCTION type IDENTIFIER LPAREN
+        { begin_function($3, $2, @3.first_line); }
+      params RPAREN { end_parameters(); } block { end_function(); }
+    | FUNCTION IDENTIFIER LPAREN
+        { begin_function($2, type_of(TYPE_VOID), @2.first_line); }
+      params RPAREN { end_parameters(); } block { end_function(); }
     ;
 
 /* params : an empty parameter list, or one or more parameters. */
@@ -547,7 +556,7 @@ param_list
 
 /* One parameter: a type and a name. */
 param
-    : type IDENTIFIER
+    : type IDENTIFIER       { declare_parameter($1, $2, @2.first_line); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -559,8 +568,8 @@ param
  * function" is a semantic check for Phase II.
  * ------------------------------------------------------------------- */
 return_stmt
-    : RETURN expression SEMICOLON
-    | RETURN SEMICOLON
+    : RETURN expression SEMICOLON   { return_value($2, @1.first_line); }
+    | RETURN SEMICOLON              { return_nothing(@1.first_line); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -571,20 +580,20 @@ return_stmt
  * ------------------------------------------------------------------- */
 call
     : IDENTIFIER LPAREN args RPAREN
-        { $$ = unresolved(); }  /* stub (Member 2): Member 4 types the call */
+        { $$ = call_function($1, $3, @1.first_line); }
     ;
 
 /* args : zero or more arguments. Shared by call, method_call and
  * object_creation. */
 args
-    : %empty
+    : %empty                { $$ = 0; }
     | arg_list
     ;
 
 /* Comma-separated argument expressions: a, b + 1, f(c) */
 arg_list
-    : expression
-    | arg_list COMMA expression
+    : expression                    { arg_push($1); $$ = 1; }
+    | arg_list COMMA expression     { arg_push($3); $$ = $1 + 1; }
     ;
 
 /* ======================== CLASSES & OBJECTS ========================== */
@@ -598,7 +607,8 @@ arg_list
  *   }
  * ------------------------------------------------------------------- */
 class_decl
-    : CLASS IDENTIFIER LBRACE class_body RBRACE
+    : CLASS IDENTIFIER LBRACE { begin_class($2, @2.first_line); }
+      class_body RBRACE       { end_class(); }
     ;
 
 /* Zero or more members, in any order (an empty class is allowed). */
@@ -616,6 +626,7 @@ class_body
  * ------------------------------------------------------------------- */
 class_member
     : var_decl SEMICOLON        /* attribute   */
+        { note_attributes(); }
     | function_decl             /* method      */
     | constructor_decl          /* constructor */
     ;
@@ -631,7 +642,8 @@ class_member
  * That the name equals the class name is checked in Phase II.
  * ------------------------------------------------------------------- */
 constructor_decl
-    : IDENTIFIER LPAREN params RPAREN block
+    : IDENTIFIER LPAREN { begin_constructor($1, @1.first_line); }
+      params RPAREN { end_parameters(); } block { end_function(); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -643,7 +655,7 @@ constructor_decl
  * ------------------------------------------------------------------- */
 object_creation
     : NEW IDENTIFIER LPAREN args RPAREN
-        { $$ = unresolved(); }  /* stub (Member 2): Member 4 types the object */
+        { $$ = new_object($2, $4, @2.first_line); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -655,7 +667,7 @@ object_creation
  * ------------------------------------------------------------------- */
 member_access
     : primary DOT IDENTIFIER
-        { $$ = unresolved(); }  /* stub (Member 2): Member 4 resolves the field */
+        { $$ = resolve_field($1, $3, @3.first_line); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -667,7 +679,7 @@ member_access
  * ------------------------------------------------------------------- */
 method_call
     : primary DOT IDENTIFIER LPAREN args RPAREN
-        { $$ = unresolved(); }  /* stub (Member 2): Member 4 types the call */
+        { $$ = call_method($1, $3, $5, @3.first_line); }
     ;
 
 %%
@@ -708,6 +720,7 @@ int main(int argc, char **argv)
     /* Recovery can finish parsing even when the input was invalid. */
     int failed = status || syntax_count() || semantic_count();
     print_report(stdout);
+    classes_cleanup();
     if (argc == 2) fclose(yyin);
     yylex_destroy();
     compiler_cleanup();

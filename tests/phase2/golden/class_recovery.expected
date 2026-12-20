@@ -1,0 +1,31 @@
+line 2: syntax error, unexpected ;
+line 3: syntax error, unexpected ;
+Syntax errors: 2
+Semantic errors: 0
+Quadruples (incomplete)
+(CLASS, Broken, -, -)
+(FUNC, Broken.f, -, -)
+(FORMAL, p, -, -)
+(FUNC, g, -, -)
+(FORMAL, param, -, -)
+(=, 1, -, param#7)
+(+, param#7, 1, $t1)
+(=, $t1, -, after)
+(CLASS, Fine, -, -)
+(ENDCLASS, Fine, -, -)
+(NEW, Fine, -, $t2)
+(=, $t2, -, ok)
+(SETFIELD, ok, Fine.w, after)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 Broken class - 0 2 1 0 0 1 -
+2 v attribute int 1 2 0 0 1 0 -
+3 f method int 1 2 1 0 1 2 (int)
+4 p parameter int 2 2 1 1 0 0 -
+5 g function int 0 3 1 0 0 3 (int)
+6 param parameter int 3 3 1 1 0 0 -
+7 param variable int 0 4 1 1 0 0 -
+8 after variable int 0 5 1 1 0 0 -
+9 Fine class - 0 6 1 0 0 4 -
+10 w attribute int 4 6 1 0 9 0 -
+11 ok object Fine 0 7 1 1 0 0 -

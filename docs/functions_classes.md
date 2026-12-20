@@ -154,14 +154,128 @@ These inputs were also checked and are all rejected: `function int f( { }`, `f(i
 
 ---
 
-## 5. Phase II notes
+## 5. Phase II: semantic checks and code generation
 
-Semantic checks that belong to this section (from the project document):
-- Duplicate class declarations in the same scope, and duplicate attributes/methods inside a class.
-- Use of an undeclared class (`new X()`, `X x;`) or an undeclared object.
-- Access to an undeclared attribute or method (`c.nope`, `c.nope()`).
-- Type compatibility when assigning to an attribute (`c.value = "text";`).
-- Correct number and types of arguments when calling functions, methods and constructors.
-- Extra checks: `return` outside a function, a missing or wrongly typed return value, a constructor whose name differs from its class, `this` outside a class.
+**Code:** [`src/classes.h`](../src/classes.h), [`src/classes.c`](../src/classes.c) (the actions), `src/parser.y` (one-line calls into them)
+**Tests:** [`tests/phase2/classes.c`](../tests/phase2/classes.c) (module test) and the golden tests `functions`, `function_errors`, `classes`, `class_errors`, `class_recovery` in `tests/phase2/golden/`
 
-Quadruples to add (sketch): `PARAM` for each argument, `CALL f, n` for calls, `RET` for return, `NEW` for object creation, and field load/store for `obj.attr`.
+The grammar of section 2 is unchanged. Each rule now calls a function of `classes.c`, and uses Adam's symbol table and quadruple list ([`compiler.h`](../src/compiler.h)) and Mostafa's types and checks ([`types.md`](types.md)).
+
+### How things are stored
+
+| Source | Symbol | Kind | Links |
+|---|---|---|---|
+| `class Counter {` | `Counter` | `class` | `Members` = the scope that holds the class members |
+| `int value;` in a class | `value` | `attribute` | `Owner` = the class. A `const` attribute stays `constant` so writes are rejected |
+| `function int get()` in a class | `get` | `method` | `Owner` = the class, `Members` = its parameter scope, `Signature` = `()` |
+| `Counter(int start)` | `new` | `constructor` | Same links as a method. Several constructors are `new`, `new#2`, `new#3` |
+| `function int f(int a)` | `f` | `function` | `Members` = its parameter scope, `Signature` = `(int)` |
+| a parameter | `a` | `parameter` | stored in the function's parameter scope, in order |
+
+A constructor is stored as `new` and not under the class name. Inside a class, a symbol named like the class would hide the class, and `Counter` would stop working as a type there. `new` is a keyword, so a user name can never collide with it.
+
+The class and function symbols are inserted before the body is read, so a function can call itself and a class can have attributes of its own type (`Counter next;`).
+
+Closed scopes stay in the symbol table, so after a class ends its methods are still linked to it (the *Owner* column) and are found by looking in the class's member scope. They are not found by an ordinary lookup (`lookup("get")` fails outside the class).
+
+Example (`Owner` is the class symbol's ID, `Members` the member scope's ID):
+
+```text
+class Counter {
+    int value;
+    Counter(int start) { value = start; }
+    function int get() { return this.value; }
+}
+```
+```text
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 Counter class - 0 1 1 0 0 1 -
+2 value attribute int 1 2 1 0 1 0 -
+3 new constructor - 1 3 1 0 1 2 (int)
+4 start parameter int 2 3 1 1 0 0 -
+5 get method int 1 4 1 0 1 3 ()
+```
+
+### Checks and messages
+
+| Check | Example | Message |
+|---|---|---|
+| Duplicate class (same scope) | `class A {} class A {}` | `class 'A' is already declared in this scope` |
+| Duplicate function | `function f() {}` twice | `function 'f' is already declared in this scope` |
+| Duplicate method | two `get` in a class | `method 'get' is already declared in this class` |
+| Duplicate parameter | `function f(int a, int a)` | `parameter 'a' is already declared in 'f'` |
+| Constructor of another name (bonus) | `Counter2(int d) {}` in `Counter` | `constructor 'Counter2' must have the name of its class 'Counter'` |
+| Two constructors with the same parameters (bonus) | `Counter(int a)` and `Counter(int b)` | `constructor 'Counter' with parameters (int) is already declared` |
+| Undeclared class | `new Missing()` | `undeclared class 'Missing'` |
+| Unknown class as a type | `Missing m;` | `unknown type 'Missing'` (Mostafa's rule) |
+| Not a class | `new x()` | `'x' is not a class` |
+| Class without constructor given arguments | `new Plain(5)` | `class 'Plain' has no constructor, so 'new Plain' takes no arguments` |
+| Constructor arguments (one constructor) | `new Solo("x")` | `type mismatch in argument 1 of 'Solo': expected int, got string` |
+| No constructor fits (several constructors) | `new Counter("one")` | `no constructor of class 'Counter' matches this call with 1 argument` |
+| Undeclared function | `missing(1)` | `undeclared function 'missing'` |
+| Name is not a function | `int x; x();` | `'x' is not a function` |
+| Wrong argument count | `add(1)` | `function 'add' expects 2 arguments, got 1` |
+| Wrong argument type | `add(1, "two")` | `type mismatch in argument 2 of 'add': expected int, got string` |
+| Undeclared object | `unknown.value = 1;` | `undeclared variable 'unknown'` (only this one message, nothing about `value`) |
+| Object not yet given a value | `Counter c; c.get();` | `object 'c' is used before being initialized` |
+| Unknown attribute | `c.nope = 1;` | `class 'Counter' has no attribute 'nope'` |
+| Unknown method | `c.nope();` | `class 'Counter' has no method 'nope'` |
+| Method used as an attribute | `int k = c.get;` | `'get' is a method of class 'Counter'; call it with ()` |
+| Attribute called as a method | `c.value();` | `'value' is an attribute of class 'Counter', not a method` |
+| Member of a non-object | `int i; i.value = 1;` | `cannot access member 'value' of a value of type int` |
+| Method on a non-object | `i.get();` | `cannot call method 'get' on a value of type int` |
+| Method arguments | `c.add()` / `c.add("x")` | `method 'Counter.add' expects 1 argument, got 0` / `type mismatch in argument 1 of 'Counter.add': expected int, got string` |
+| Wrong type written to an attribute | `c.value = "text";` | `type mismatch in assignment to 'value': expected int, got string` |
+| Writing a constant attribute | `c.MAX = 5;` | `cannot assign to constant 'MAX'` |
+| `this` outside a class | `int t = this.value;` | `'this' can only be used inside a class` |
+| Wrong return type | `function int f() { return "x"; }` | `type mismatch in return of 'f': expected int, got string` |
+| Missing return value | `function int f() { return; }` | `function 'f' must return a value of type int` |
+| Value returned by a function with no type | `function f() { return 1; }` | `function 'f' returns no value, so 'return' cannot have one` |
+| Typed function without any `return` (bonus) | `function int f() { }` | `function 'f' has no return statement but must return int` |
+| `return` outside a function | `return 3;` at top level | `'return' is only allowed inside a function` |
+| Using the result of a function with no type | `int v = nothing();` | `type mismatch in initializer of 'v': expected int, got void` |
+
+A call, member access or object creation that fails gives one error and then has an error type, so an enclosing expression stays silent (Mostafa's `unresolved()` rule). A receiver that already failed produces no second message.
+
+### Quadruples
+
+| Quadruple | Meaning |
+|---|---|
+| `(FUNC, name, -, -)` | start of a function, method or constructor (`Counter.get`, `Counter.new`) |
+| `(FORMAL, p, -, -)` | one parameter, in order, right after `FUNC` |
+| `(ENDFUNC, name, -, -)` | end of the body |
+| `(RETURN, v, -, -)` / `(RETURN, -, -, -)` | `return v;` / `return;`. `v` is converted to the return type first |
+| `(PARAM, v, -, -)` | pass one argument. All arguments are evaluated first, then passed left to right |
+| `(CALL, f, n, t)` | call `f` with the last `n` `PARAM`s; `t` receives the result. `t` is `-` when there is no result |
+| `(NEW, Class, -, t)` | create an object of `Class` in `t` |
+| `(GETFIELD, obj, Class.attr, t)` | `t = obj.attr` |
+| `(SETFIELD, obj, Class.attr, v)` | `obj.attr = v` |
+| `(CLASS, Name, -, -)` / `(ENDCLASS, Name, -, -)` | start and end of a class body. Initializers of attributes (`int step = 1;`) are the plain `(=, 1, -, step)` quadruples between them |
+
+- **Methods take the object first.** A method call is `(PARAM, obj)`, then one `PARAM` per argument, then `(CALL, Class.method, n, t)`, where `n` counts the object too. Inside a class, a plain `reset()` passes `this`.
+- **Object creation** is `(NEW, C, -, t)`, then the constructor call with `t` as its first parameter: `(PARAM, t)`, the arguments, `(CALL, C.new, n, -)`. The value of the expression is `t`. A class with no constructor only gets `NEW`.
+- **Compound updates of an attribute** load, compute and store: `c.value += 2` is `(GETFIELD, c, Counter.value, t1)`, `(+, t1, 2, t2)`, `(SETFIELD, c, Counter.value, t2)`. `c.value++` is the same with `1`.
+- **`int` to `float`** (Mostafa's `INTTOFLOAT`) is applied to arguments, return values and attribute stores when the target is `float`.
+- **Inside a method, a plain attribute name** (`value`) is the attribute of the current object and appears in quadruples as just `value` (or `value#ID` when another symbol has the same name, as for two classes sharing an attribute name). `this.value` is explicit and gives `GETFIELD`/`SETFIELD` on `this`.
+
+Example (class above, then `Counter c = new Counter(5); c.value = 7; int g = c.get();`):
+
+```text
+(NEW, Counter, -, $t2)          (PARAM, c, -, -)
+(PARAM, $t2, -, -)              (CALL, Counter.get, 1, $t3)
+(PARAM, 5, -, -)                (=, $t3, -, g)
+(CALL, Counter.new, 2, -)       (SETFIELD, c, Counter.value, 7)
+(=, $t2, -, c)
+```
+
+### Design decisions
+
+- **Declare before use.** A function or method must appear before it is called, as in C. A call to one declared later reports `undeclared function` (or `class has no method`). Recursion works. This single-pass rule follows from generating code while parsing.
+- **Overloading:** functions and methods cannot be overloaded; constructors can, if their parameters differ. The constructor is chosen by the argument count and types (an `int` argument fits a `float` parameter).
+- **Scopes:** a class opens a member scope and each function or constructor opens a parameter scope inside it. `end_parameters()` calls Amira's `use_scope_for_body()`, so the body's `{` reuses that scope: `function f(int a) { int a; }` reports a duplicate, while a nested `{ int a; }` inside the body shadows the parameter (the inner one prints as `a#N`). Parameters are gone after `}`.
+- **Syntax errors:** when the parser recovers at the top level, `reset_control()` (Amira) closes open blocks and unfinished `if`/loop/`switch` constructs, then `classes_recover()` forgets the discarded function or class (see the `class_recovery` and `methods_recovery` golden tests). The order matters: `reset_control()` first, because it pops each construct and leaves the scopes it opened.
+- **Control flow inside methods:** `if`, loops, `switch`, `break` and `continue` work inside methods and functions with no extra code, because a method body is an ordinary block. `return` inside a loop or `switch` is checked against the function's return type (see `methods_control`).
+
+Nothing in Member 4's part is waiting on another member any more.
+
+Extra checks beyond the project document are marked *(bonus)* in the table above. The constructors themselves are also a bonus feature.

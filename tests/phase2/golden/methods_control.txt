@@ -1,0 +1,56 @@
+class Counter {
+    int count = 0;
+    int limit = 3;
+
+    function int bump(int step) {
+        int total = 0;
+        while (total < limit) {
+            if (step > 2) then {
+                int inner = step;
+                total = total + inner;
+            } else {
+                total = total + 1;
+            }
+        }
+        count = count + total;
+        return count;
+    }
+
+    function int pick(int v) {
+        switch (v) {
+            case 1:
+                return 10;
+            default:
+                return 0;
+        }
+    }
+
+    function int shadow(int count) {
+        { int count = 7; }
+        return count;
+    }
+}
+
+function int loopy(int n) {
+    int s = 0;
+    for (int i = 0; i < n; i = i + 1) {
+        if (i == 2) then { continue; }
+        s = s + i;
+    }
+    return s;
+}
+
+function int param_clash(int a) {
+    int a = 1;
+    return a;
+}
+
+function outside(int p) {
+    { int p = 2; p = p + 1; }
+    break;
+}
+
+Counter c = new Counter();
+int r = c.bump(5);
+int q = c.pick(1);
+int z = loopy(4);

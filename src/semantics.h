@@ -22,6 +22,10 @@ Type declared_type(const char *name, int line);
 bool declare_variable(const char *name, Type type, bool is_constant,
                       const Expr *init, int line);
 
+/* The operand that names `s` in quadruples: its name, or name#ID when an
+ * earlier symbol has the same name. */
+const char *symbol_place(const Symbol *s);
+
 /* Operands of an expression. */
 Expr literal(TypeKind kind, const char *text);
 Expr int_literal(long value);
