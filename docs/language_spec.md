@@ -53,4 +53,15 @@ Expressions include numeric literals, boolean/character/string literals, identif
 
 ## Lexer behavior
 
-The lexer rules, literal forms, escapes, and exact token names are documented in [`tokens.md`](tokens.md). It tracks line numbers and returns `INVALID` after reporting an unknown character, an invalid escape sequence in a string, an unterminated string, or an unterminated block comment (reported at the line where the comment starts).
+The lexer rules, literal forms, escapes, and exact token names are documented in [`tokens.md`](tokens.md). It tracks line numbers and returns `INVALID` after reporting an unknown character, an invalid escape sequence in a string, an unterminated string, an invalid or unterminated character literal, a number too large to store, or an unterminated block comment (reported at the line where the comment starts).
+
+## Error messages
+
+Syntax errors give the line, the unexpected token and, when there are only a few, the tokens that were expected. For a name or literal, the text found is shown too:
+
+```text
+line 13: syntax error, unexpected {, expecting then
+line 1: syntax error, unexpected identifier, expecting ; (near 'y')
+```
+
+After a syntax error at the top level, the parser skips to the next `;` or `}` and carries on, so several errors can be reported in one run. The exit code is 0 for a valid program and 1 for any lexical, syntax or semantic error.

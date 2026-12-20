@@ -147,8 +147,8 @@ The temporary stubs that Member 2's branch added for these rules have been **rem
 |---|---|---|
 | `valid/08_functions.txt` | exit 0 | typed and untyped functions, 0/1/many parameters, class types as parameter and return types, `return` with and without a value, `return` inside if/for/switch/while, recursion, calls as statements, nested calls in expressions |
 | `valid/09_classes_objects.txt` | exit 0 | attributes (plain, several, initialized, const, class-typed), methods, one or more constructors, empty class, `new`, attribute read/write, `this`, `++`/`+=` on attributes, chained access, method calls on new and returned objects, objects as arguments |
-| `invalid/syntax_errors_04_functions.txt` | `line 14: syntax error`, exit 1 | a parameter without a type: `function int twice(n)` |
-| `invalid/syntax_errors_05_classes.txt` | `line 16: syntax error`, exit 1 | `.` with no member name after it: `b.;` |
+| `invalid/syntax_errors_04_functions.txt` | `line 14: syntax error, unexpected ), expecting identifier`, exit 1 | a parameter without a type: `function int twice(n)` |
+| `invalid/syntax_errors_05_classes.txt` | `line 16: syntax error, unexpected ;, expecting identifier`, exit 1 | `.` with no member name after it: `b.;` |
 
 These inputs were also checked and are all rejected: `function int f( { }`, `f(int a,)`, `f(int a int b)`, a body without braces, a function with no name, a prototype `function int f();`, `f(1,)`, `f(1 2)`, `return` with no `;`, `class { }` without a name, a class without `{`, an attribute without `;`, a statement or `if` in a class body, a nested class, a constructor without a body, a method without `function`, `new A;`, `new A(;`, `new (1)`, `obj..y`, `obj.5`, `obj.;`, `obj.m(;`, `obj.m() = 3;`, and a function or class inside a block or function.
 

@@ -3,6 +3,7 @@
 
 extern int yylex(void);
 extern int brace_depth;
+extern char *yytext;
 extern FILE *yyin;
 extern int yylex_destroy(void);
 void yyerror(const char *message);
@@ -13,6 +14,11 @@ void yyerror(const char *message);
 }
 
 %locations
+
+/* Error messages name the unexpected token and the tokens that were
+ * expected, e.g.  line 13: syntax error, unexpected {, expecting then
+ * The quoted string after each token name below is the text shown for
+ * it in these messages. */
 %define parse.error verbose
 
 %union {
@@ -23,19 +29,28 @@ void yyerror(const char *message);
 }
 
 /* Keep these names synchronized with docs/tokens.md and src/lexer.l. */
-%token INT FLOAT_TYPE CHAR_TYPE STRING_TYPE BOOL_TYPE CONST
-%token IF THEN ELSE WHILE REPEAT UNTIL FOR SWITCH CASE DEFAULT BREAK CONTINUE RETURN
-%token FUNCTION CLASS NEW THIS
-%token <boolean> BOOLEAN_LITERAL
-%token <integer> INTEGER_LITERAL
-%token <real> FLOAT_LITERAL
-%token <text> CHARACTER_LITERAL STRING_LITERAL IDENTIFIER
-%token INCREMENT DECREMENT
-%token PLUS_ASSIGN MINUS_ASSIGN MULTIPLY_ASSIGN DIVIDE_ASSIGN MODULO_ASSIGN
-%token EQUAL NOT_EQUAL LESS_EQUAL GREATER_EQUAL AND OR
-%token PLUS MINUS MULTIPLY DIVIDE MODULO LESS GREATER ASSIGN NOT DOT
-%token LPAREN RPAREN LBRACE RBRACE LBRACKET RBRACKET SEMICOLON COMMA COLON
-%token INVALID
+%token INT "int" FLOAT_TYPE "float" CHAR_TYPE "char" STRING_TYPE "string"
+%token BOOL_TYPE "bool" CONST "const"
+%token IF "if" THEN "then" ELSE "else" WHILE "while" REPEAT "repeat"
+%token UNTIL "until" FOR "for" SWITCH "switch" CASE "case" DEFAULT "default"
+%token BREAK "break" CONTINUE "continue" RETURN "return"
+%token FUNCTION "function" CLASS "class" NEW "new" THIS "this"
+%token <boolean> BOOLEAN_LITERAL "boolean literal"
+%token <integer> INTEGER_LITERAL "integer literal"
+%token <real> FLOAT_LITERAL "float literal"
+%token <text> CHARACTER_LITERAL "character literal"
+%token <text> STRING_LITERAL "string literal"
+%token <text> IDENTIFIER "identifier"
+%token INCREMENT "++" DECREMENT "--"
+%token PLUS_ASSIGN "+=" MINUS_ASSIGN "-=" MULTIPLY_ASSIGN "*="
+%token DIVIDE_ASSIGN "/=" MODULO_ASSIGN "%="
+%token EQUAL "==" NOT_EQUAL "!=" LESS_EQUAL "<=" GREATER_EQUAL ">="
+%token AND "&&" OR "||"
+%token PLUS "+" MINUS "-" MULTIPLY "*" DIVIDE "/" MODULO "%"
+%token LESS "<" GREATER ">" ASSIGN "=" NOT "!" DOT "."
+%token LPAREN "(" RPAREN ")" LBRACE "{" RBRACE "}" LBRACKET "[" RBRACKET "]"
+%token SEMICOLON ";" COMMA "," COLON ":"
+%token INVALID "invalid token"
 
 /*
  * Operator precedence and associativity (owner: Member 2).
@@ -579,7 +594,19 @@ method_call
 void yyerror(const char *message)
 {
     /* The lexer already explained an INVALID token. */
-    if (yychar != INVALID) syntax_error(yylloc.first_line, message);
+    if (yychar == INVALID)
+        return;
+
+    /* For names and literals, also show the text that was found. */
+    if (yychar == IDENTIFIER || yychar == INTEGER_LITERAL
+        || yychar == FLOAT_LITERAL || yychar == CHARACTER_LITERAL
+        || yychar == STRING_LITERAL || yychar == BOOLEAN_LITERAL) {
+        char detailed[256];
+        snprintf(detailed, sizeof detailed, "%s (near '%s')", message, yytext);
+        syntax_error(yylloc.first_line, detailed);
+    } else {
+        syntax_error(yylloc.first_line, message);
+    }
 }
 
 int main(int argc, char **argv)

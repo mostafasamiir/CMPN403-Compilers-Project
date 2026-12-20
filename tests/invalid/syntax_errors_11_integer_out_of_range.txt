@@ -1,0 +1,10 @@
+// ==========================================================
+// Test:     syntax_errors_11_integer_out_of_range  (Member 1)
+// Expect:   "line 9: integer literal 99999999999999999999999 is out of range" (exit code 1)
+// Error:    an integer literal too large to store
+// Note:     one error per file, so this is the only message;
+//           tests/phase2/recovery.txt covers several errors
+// ==========================================================
+
+int big = 99999999999999999999999;
+int x = 1;

@@ -1,9 +1,9 @@
 // ==========================================================
 // Test:     syntax_errors_04_functions  (Member 4)
-// Expect:   "line 14: syntax error" (exit code 1)
+// Expect:   "line 14: syntax error, unexpected ), expecting identifier" (exit code 1)
 // Error:    a function parameter is missing its type
-// Note:     one error per file; the parser stops at the first
-//           error until error recovery is added in Phase II
+// Note:     one error per file, so this is the only message;
+//           tests/phase2/recovery.txt covers several errors
 // ==========================================================
 
 function int add(int a, int b) {     // valid function before the error

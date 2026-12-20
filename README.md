@@ -78,10 +78,14 @@ make
 make test
 ```
 
-Run on one file:
+Run on one file (pass the path, or redirect the file to standard input):
 ```
+compiler tests/valid/01_declarations.txt
 compiler < tests/valid/01_declarations.txt
 ```
+
+Errors go to stderr as `line N: ...` messages, for example
+`line 13: syntax error, unexpected {, expecting then` (see [Phase II shared code](#phase-ii-shared-code) for the report and exit codes).
 
 The test suite includes individual feature examples, a combined full-program
 case, lexer literal/comment coverage, and invalid syntax/lexer inputs.

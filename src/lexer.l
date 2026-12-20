@@ -1,6 +1,8 @@
 %option noyywrap yylineno nodefault noinput nounput never-interactive
 
 %{
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +14,14 @@ static int comment_start_line = 0;
 int brace_depth = 0;  /* Only braces outside strings and comments count. */
 
 #include "compiler.h"
+
+/* Reports a bad token; `format` has one %s for the token text. */
+static void token_error(const char *format)
+{
+    char message[160];
+    snprintf(message, sizeof message, format, yytext);
+    syntax_error(yylineno, message);
+}
 
 /* Bison keeps the line of each token even after reading ahead. */
 #define YY_USER_ACTION yylloc.first_line = yylloc.last_line = yylineno;
@@ -94,9 +104,34 @@ STRING      \"([^\\"\n]|{ESCAPE})*\"
 ","             return COMMA;
 :               return COLON;
 
-{FLOAT}         { yylval.real = strtod(yytext, NULL); return FLOAT_LITERAL; }
-{INTEGER}       { yylval.integer = strtol(yytext, NULL, 10); return INTEGER_LITERAL; }
+{FLOAT}         {
+                    errno = 0;
+                    yylval.real = strtod(yytext, NULL);
+                    if (errno == ERANGE && yylval.real == HUGE_VAL) {
+                        token_error("float literal %s is out of range");
+                        return INVALID;
+                    }
+                    return FLOAT_LITERAL;
+                }
+{INTEGER}       {
+                    errno = 0;
+                    yylval.integer = strtol(yytext, NULL, 10);
+                    if (errno == ERANGE) {
+                        token_error("integer literal %s is out of range");
+                        return INVALID;
+                    }
+                    return INTEGER_LITERAL;
+                }
 {CHARACTER}     { yylval.text = save_text(yytext); return CHARACTER_LITERAL; }
+\'([^\\'\n]|\\.)*\'  {
+                    /* '' , 'ab' or a bad escape such as '\q' */
+                    token_error("invalid character literal %s");
+                    return INVALID;
+                }
+\'([^\\'\n]|\\.)*  {
+                    syntax_error(yylineno, "unterminated character literal");
+                    return INVALID;
+                }
 {STRING}        { yylval.text = save_text(yytext); return STRING_LITERAL; }
 \"([^\\"\n]|{ESCAPE}|\\.)*\"  {
                     syntax_error(yylineno, "invalid escape sequence in string");

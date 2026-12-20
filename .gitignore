@@ -5,3 +5,4 @@ src/parser.tab.h
 compiler
 *.o
 /infrastructure_test
+tests/try.txt
