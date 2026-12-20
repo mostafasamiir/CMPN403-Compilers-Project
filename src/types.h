@@ -61,8 +61,8 @@ const char *type_name(Type t);         /* "int", "Counter", "<error>" */
  * caller reports the unknown type). */
 Type type_named(const char *name);
 
-/* The type of a declared symbol: its class_type if set, otherwise its
- * built-in type name. */
+/* Resolve a class or built-in type. Functions and methods with no
+ * declared return type yield TYPE_VOID. */
 Type type_of_symbol(const Symbol *s);
 
 /* ---- Rules (no diagnostics) ------------------------------------- */

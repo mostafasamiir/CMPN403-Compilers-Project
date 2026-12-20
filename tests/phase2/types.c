@@ -58,6 +58,29 @@ static void named_and_symbol_types(const Symbol *box)
 
     /* A variable whose name is not a type must not be taken as one. */
     CHECK(type_is_error(type_named("count")));
+
+    enter_scope();
+    Symbol *inner = insert_symbol("Box", CLASS_SYMBOL, NULL, 12);
+    CHECK(type_equal(type_named("Box"), type_of_class(inner)));
+    CHECK(!type_assignable(type_named("Box"), type_of_symbol(b)));
+    leave_scope();
+    CHECK(type_equal(type_named("Box"), type_of_symbol(b)));
+}
+
+static void return_types(void)
+{
+    Symbol *reset = insert_symbol("reset", FUNCTION_SYMBOL, NULL, 13);
+    Symbol *clear = insert_symbol("clear", METHOD, "void", 14);
+    Symbol *get = insert_symbol("get", METHOD, "int", 15);
+    CHECK(type_of_symbol(reset).kind == TYPE_VOID);
+    CHECK(type_of_symbol(clear).kind == TYPE_VOID);
+    CHECK(type_equal(type_of_symbol(get), INT_T));
+    CHECK(type_is_error(type_named("void")));
+    CHECK(type_is_error(type_of_symbol(lookup("Box"))));
+
+    int before = semantic_count();
+    CHECK(!check_assignment(16, INT_T, type_of_symbol(reset), "assignment to 'x'"));
+    CHECK(semantic_count() == before + 1);
 }
 
 static void assignability(const Symbol *box, const Symbol *point)
@@ -152,6 +175,7 @@ int main(void)
     built_in_types();
     class_identity(box, point);
     named_and_symbol_types(box);
+    return_types();
     assignability(box, point);
     arithmetic();
     comparisons_and_logic(box, point);

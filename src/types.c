@@ -49,6 +49,10 @@ Type type_named(const char *name)
 Type type_of_symbol(const Symbol *s)
 {
     if (s->class_type) return type_of_class(s->class_type);
+    /* insert_symbol stores "-" for an omitted return type. */
+    if ((s->kind == FUNCTION_SYMBOL || s->kind == METHOD)
+        && (!s->type || strcmp(s->type, "-") == 0 || strcmp(s->type, "void") == 0))
+        return type_of(TYPE_VOID);
     Type t;
     return s->type && builtin_named(s->type, &t) ? t : type_error();
 }

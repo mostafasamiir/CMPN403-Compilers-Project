@@ -47,7 +47,7 @@ Anything else is a type error. `string + string` is not allowed.
 - **Use `check_assignment`, `check_binary` and `check_unary` in grammar actions.** They report one semantic error when the rule fails, and return the result to pass upward.
 - `type_assignable`, `type_binary` and `type_unary` give the same answers without reporting. Use them when you only want to ask.
 - `type_named("Counter")` turns a type written in the source into a `Type`: a built-in keyword or a visible class, otherwise `TYPE_ERROR` (the caller reports "unknown type").
-- `type_of_symbol(s)` gives a declared symbol's type: its `class_type` if set, otherwise its built-in type name.
+- `type_of_symbol(s)` uses the bound `class_type` first, then the built-in type name. For functions and methods with no return type, pass `NULL` to `insert_symbol`. It stores `"-"`, which resolves to `TYPE_VOID`. The internal label `"void"` also works for these symbols. This lets the checker report an error for `int x = reset();` when `reset` returns nothing.
 
 ### Examples
 
