@@ -1,0 +1,41 @@
+line 7: syntax error, unexpected ;
+line 21: warning: variable 'ok' is declared but never used
+line 22: warning: variable 'again' is declared but never used
+Syntax errors: 1
+Semantic errors: 0
+Quadruples (incomplete)
+(CLASS, Acc, -, -)
+(=, 0, -, total)
+(FUNC, Acc.add, -, -)
+(FORMAL, n, -, -)
+(LABEL, -, -, $L1)
+(>, n, 0, $t1)
+(JF, $t1, -, $L2)
+(>, n, 5, $t2)
+(JF, $t2, -, $L3)
+(FUNC, after, -, -)
+(FORMAL, k, -, -)
+(=, k, -, local)
+(RETURN, local, -, -)
+(ENDFUNC, after, -, -)
+(NEW, Acc, -, $t3)
+(=, $t3, -, a)
+(PARAM, 2, -, -)
+(CALL, after, 1, $t4)
+(=, $t4, -, ok)
+(PARAM, a, -, -)
+(PARAM, 1, -, -)
+(CALL, Acc.add, 2, $t5)
+(=, $t5, -, again)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 Acc class - 0 1 1 0 0 1 -
+2 total attribute int 1 2 1 0 1 0 -
+3 add method int 1 4 1 0 1 2 (int)
+4 n parameter int 2 4 1 1 0 0 -
+5 after function int 0 15 1 0 0 5 (int)
+6 k parameter int 5 15 1 1 0 0 -
+7 local variable int 5 16 1 1 0 0 -
+8 a object Acc 0 20 1 1 0 0 -
+9 ok variable int 0 21 1 0 0 0 -
+10 again variable int 0 22 1 0 0 0 -

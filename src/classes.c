@@ -1,6 +1,7 @@
 /* Functions, classes and objects (owner: Ali). See docs/functions_classes.md. */
 #include "classes.h"
 #include "semantics.h"
+#include "control.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -280,6 +281,9 @@ void end_parameters(void)
     for (const Symbol *s = first_symbol(); s; s = s->next)
         if (s->scope == fn.scope && s->kind == PARAMETER)
             emit("FORMAL", symbol_place(s), NULL, NULL);
+    /* The body's `{` reuses the parameter scope, so a local named like a
+     * parameter is reported as a duplicate. */
+    use_scope_for_body();
 }
 
 void end_function(void)

@@ -2,6 +2,7 @@
 
 **Section owner:** Amira El Wakeel (Member 3)
 **Grammar:** `src/parser.y`, section *Member 3: Statements / Blocks / Control Flow*
+**Phase II code:** `src/control.c`, `src/control.h`
 **Tests:** `tests/valid/04_if_else.txt`, `05_loops.txt`, `06_switch.txt`, `07_blocks_scopes.txt`, `tests/invalid/syntax_errors_03_control_flow.txt`, `syntax_errors_08_late_declaration.txt`
 
 This section defines statements, blocks (nested scopes), `if-then-else`, `while`, `repeat-until`, `for`, `switch`, `break` and `continue`. Token names come from [`tokens.md`](tokens.md).
@@ -134,11 +135,184 @@ These inputs were also checked and are all rejected: `if x > 0 then`, `if (x) { 
 
 ---
 
-## 5. Phase II notes
+## 5. Phase II: scopes, jumps and checks
 
-Semantic checks that belong to this section:
-- `break` outside a loop or switch, and `continue` outside a loop.
-- More than one `default` in a switch, and duplicate `case` values.
-- Conditions of `if`, `while`, `repeat` and `for` should be boolean.
+**Code:** `src/control.c` and `src/control.h`. The grammar actions in this section of `parser.y` only call these functions, one per position in a rule. The functions emit the quadruples and do the checks.
+**Golden tests:** `tests/phase2/golden/scopes`, `control_flow`, `switch`, `control_errors`, `block_recovery`, `conditional_init` (`.txt` input, `.expected` output).
 
-Quadruples to add (sketch): conditional and unconditional jumps (`JF`, `JMP`) with labels for `if`, the loops and `switch`; `break` jumps to the loop's end label and `continue` to its step/condition label. Each block opens and closes a scope in the symbol table.
+### 5.1 How it works
+
+Every block, `if`, loop and `switch` that is still open sits on a **stack**, with the innermost one on top. Each entry holds that construct's labels. The parts of a construct (its condition, body and end) find their labels on the stack, and `break` / `continue` search down the stack for the nearest loop or switch.
+
+### 5.2 Scopes
+
+- `{` opens a new scope and `}` closes it (`open_block` / `close_block`). A `for` loop also opens a scope for a variable declared in its start part.
+- A name declared in an inner block **hides** the outer one only inside that block. Quadruples write the inner one as `name#ID`, its symbol ID.
+- Two sibling blocks have separate scopes, so both can declare `y`.
+- After `}`, the outer name is visible again. Closed scopes stay in the printed symbol table.
+- Initialization is tracked in source order (the team's policy), so a value stored in only one branch of an `if` still counts. Storing into an inner `v` that hides an outer one does not initialize the outer `v` (`conditional_init.txt`).
+
+From `scopes.txt`:
+
+```text
+int x = 1;
+{
+    float x = 2.5;          // hides the outer x inside this block only
+    x = x + 1.0;
+    { int y = 3; y++; }     // two sibling blocks: each y is separate
+    { int y = 4; y++; }
+}
+x = x + 1;                  // the outer int x again
+```
+
+```text
+(=, 1, -, x)
+(=, 2.5, -, x#2)
+(+, x#2, 1.0, $t1)
+(=, $t1, -, x#2)
+(=, 3, -, y)
+(+, y, 1, y)
+(=, 4, -, y#4)
+(+, y#4, 1, y#4)
+(+, x, 1, $t2)
+(=, $t2, -, x)
+...
+ID Name Kind Type Scope Line ...
+1 x variable int 0 2 ...
+2 x variable float 1 4 ...
+3 y variable int 2 6 ...
+4 y variable int 3 7 ...
+```
+
+**For Member 4 (function bodies):** a function's parameters and its body share one scope, so a local with the same name as a parameter is a duplicate. Enter the parameter scope, call `use_scope_for_body()` just before the body's `{`, and leave the scope after the body. The next `{` then reuses the parameter scope instead of opening a new one.
+
+### 5.3 Quadruples
+
+| Quadruple | Description |
+|---|---|
+| `(LABEL, -, -, L)` | Marks a place that jumps can go to |
+| `(JMP, -, -, L)` | Always jump to label `L` |
+| `(JF, c, -, L)` | Jump to label `L` if `c` is false |
+| `(==, x, v, t)` | `switch`: `t = (x == v)`, one per `case` (Member 2's `binary_expr`) |
+
+Layout of each construct (`cond` is the condition's own quadruples, `c` its result):
+
+| Construct | Quadruples |
+|---|---|
+| `if (c) then S` | `cond` `(JF, c, -, L1)` `S` `(LABEL, -, -, L1)` |
+| `if (c) then S1 else S2` | `cond` `(JF, c, -, L1)` `S1` `(JMP, -, -, L2)` `(LABEL, -, -, L1)` `S2` `(LABEL, -, -, L2)` |
+| `while (c) S` | `(LABEL, -, -, L1)` `cond` `(JF, c, -, L2)` `S` `(JMP, -, -, L1)` `(LABEL, -, -, L2)` |
+| `repeat S until (c);` | `(LABEL, -, -, L1)` `S` `(LABEL, -, -, L2)` `cond` `(JF, c, -, L1)` `(LABEL, -, -, L3)` |
+| `for (I; c; U) S` | `I` `(LABEL, -, -, L1)` `cond` `(JF, c, -, L4)` `(JMP, -, -, L3)` `(LABEL, -, -, L2)` `U` `(JMP, -, -, L1)` `(LABEL, -, -, L3)` `S` `(JMP, -, -, L2)` `(LABEL, -, -, L4)` |
+| `switch` | For each `case v:` `(==, x, v, t)` `(JF, t, -, Lnext)` `(LABEL, -, -, Lbody)` and its statements. `default:` has a body label but no test. |
+
+| Statement | Jumps to |
+|---|---|
+| `break` | The end label of the nearest loop or `switch` |
+| `continue` in `while` | The top of the loop (the condition) |
+| `continue` in `repeat-until` | The condition check (`L2` above) |
+| `continue` in `for` | The update part `U` (`L2` above) |
+
+Notes:
+- **`repeat-until`** stops when the condition is **true**, so `(JF, c, -, L1)` jumps back to the top while it is false.
+- **`for`:** the update `U` is written before the body in the source, so the code jumps over it the first time (`JMP L3`). After each pass, the body jumps back to `U`, and `U` jumps to the condition.
+- **`switch`:** a case whose body does not end with `break` **falls through** into the next body, skipping that case's test. The jump from one body to the next does this.
+
+From `control_flow.txt`, the `while` loop with `continue` and `break`:
+
+```text
+while (n < 10) {
+    n++;
+    if (n == 3) then { continue; }
+    if (n == 7) then { break; }
+    sum += n;
+}
+```
+
+```text
+(LABEL, -, -, $L4)
+(<, n, 10, $t3)
+(JF, $t3, -, $L5)
+(+, n, 1, n)
+(==, n, 3, $t4)
+(JF, $t4, -, $L6)
+(JMP, -, -, $L4)          continue: back to the condition
+(LABEL, -, -, $L6)
+(==, n, 7, $t5)
+(JF, $t5, -, $L7)
+(JMP, -, -, $L5)          break: out of the loop
+(LABEL, -, -, $L7)
+(+, sum, n, sum)
+(JMP, -, -, $L4)
+(LABEL, -, -, $L5)
+```
+
+From `switch.txt` (case 2 has no statements and falls through into case 3, and case 3 falls through into default):
+
+```text
+switch (day) {
+    case 1: hours = 8; break;
+    case 2:
+    case 3: hours = 4;
+    default: hours += 1;
+}
+```
+
+```text
+(==, day, 1, $t1)
+(JF, $t1, -, $L3)
+(LABEL, -, -, $L2)
+(=, 8, -, hours)
+(JMP, -, -, $L1)          break
+(JMP, -, -, $L4)          fall through (never reached after break)
+(LABEL, -, -, $L3)
+(==, day, 2, $t2)
+(JF, $t2, -, $L5)
+(LABEL, -, -, $L4)
+(JMP, -, -, $L6)          fall through from case 2 into case 3
+(LABEL, -, -, $L5)
+(==, day, 3, $t3)
+(JF, $t3, -, $L7)
+(LABEL, -, -, $L6)
+(=, 4, -, hours)
+(JMP, -, -, $L8)          fall through into default
+(LABEL, -, -, $L7)
+(LABEL, -, -, $L8)        default: no test
+(+, hours, 1, hours)
+(LABEL, -, -, $L1)        end of the switch
+```
+
+### 5.4 Semantic checks
+
+| Check | Example | Message |
+|---|---|---|
+| Condition is not `bool` | `if (x) then { }` with `int x` | `condition of 'if' must be bool, got int` (also `while`, `repeat-until`, `for`) |
+| `break` outside a loop or switch (bonus) | `break;` at the top level | `'break' is not inside a loop or switch` |
+| `continue` outside a loop (bonus) | `continue;` in a `switch` that is not in a loop | `'continue' is not inside a loop` |
+| The same `case` value twice (bonus) | `case 1: ... case 1:` | `duplicate case value 1` |
+| Two `default` labels (bonus) | `default: default:` | `more than one 'default' in a switch` |
+| A `case` after `default` (bonus) | `default: ... case 2:` | `'case' after 'default' can never be reached; put 'default' last` |
+| A `case` value of the wrong type | `case "s":` in a `switch` on an `int` | `operator '==' cannot be applied to int and string` (Member 2's check) |
+
+A condition that already failed a check is not reported again.
+
+### 5.5 Syntax error recovery in blocks
+
+The parser recovers at the top level (Member 1). After a syntax error inside a nested block, it skips to the `}` of the outermost block. `reset_control()` then closes every scope and every `if`, loop and `switch` that was left open. This means the following statements are global again, and lookup finds the outer names. From `block_recovery.txt` (the line numbers are the file's, which starts with two comment lines):
+
+```text
+int x = 1;
+{ int a = 1; { a = ; } }       // error on line 4
+x = 2;                          // the global x
+int z = ;                       // error on line 6: reported with its own line
+int after = 3;                  // declared in the global scope (0)
+```
+
+```text
+line 4: syntax error, unexpected ;
+line 6: syntax error, unexpected ;
+...
+1 x variable int 0 3 ...
+2 a variable int 1 4 ...
+3 after variable int 0 7 ...
+```

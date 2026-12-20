@@ -18,8 +18,8 @@ $(PARSER_C) $(PARSER_H) &: src/parser.y
 $(LEXER_C): src/lexer.l $(PARSER_H)
 	$(FLEX) -o $(LEXER_C) src/lexer.l
 
-$(TARGET): $(PARSER_C) $(LEXER_C) src/compiler.c src/compiler.h src/types.c src/types.h src/semantics.c src/semantics.h src/classes.c src/classes.h
-	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C) src/compiler.c src/types.c src/semantics.c src/classes.c
+$(TARGET): $(PARSER_C) $(LEXER_C) src/compiler.c src/compiler.h src/types.c src/types.h src/semantics.c src/semantics.h src/control.c src/control.h src/classes.c src/classes.h
+	$(CC) $(CFLAGS) -o $(TARGET) $(PARSER_C) $(LEXER_C) src/compiler.c src/types.c src/semantics.c src/control.c src/classes.c
 
 infrastructure_test: tests/phase2/infrastructure.c src/compiler.c src/compiler.h
 	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/infrastructure.c src/compiler.c
@@ -27,8 +27,8 @@ infrastructure_test: tests/phase2/infrastructure.c src/compiler.c src/compiler.h
 types_test: tests/phase2/types.c src/types.c src/types.h src/compiler.c src/compiler.h
 	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/types.c src/types.c src/compiler.c
 
-classes_test: tests/phase2/classes.c src/classes.c src/classes.h src/semantics.c src/semantics.h src/types.c src/types.h src/compiler.c src/compiler.h
-	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/classes.c src/classes.c src/semantics.c src/types.c src/compiler.c
+classes_test: tests/phase2/classes.c src/classes.c src/classes.h src/control.c src/control.h src/semantics.c src/semantics.h src/types.c src/types.h src/compiler.c src/compiler.h
+	$(CC) $(CFLAGS) -Isrc -o $@ tests/phase2/classes.c src/classes.c src/control.c src/semantics.c src/types.c src/compiler.c
 
 test: $(TARGET) infrastructure_test types_test classes_test
 	./infrastructure_test

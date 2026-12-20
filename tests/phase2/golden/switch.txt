@@ -1,0 +1,14 @@
+// switch: a test per case, fall-through to the next body, default, break.
+int day = 2;
+int hours = 0;
+switch (day) {
+    case 1:
+        hours = 8;
+        break;
+    case 2:
+    case 3:
+        hours = 4;
+    default:
+        hours += 1;
+}
+hours++;

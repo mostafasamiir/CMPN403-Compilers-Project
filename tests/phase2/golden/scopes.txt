@@ -1,0 +1,12 @@
+// Scopes: shadowing, sibling blocks, restoring the outer name, a for scope.
+int x = 1;
+{
+    float x = 2.5;          // hides the outer x inside this block only
+    x = x + 1.0;
+    { int y = 3; y++; }     // two sibling blocks: each y is separate
+    { int y = 4; y++; }
+}
+x = x + 1;                  // the outer int x again
+for (int i = 0; i < 2; i++) { x += i; }
+int i = 9;                  // the loop's i is gone, so this is not a duplicate
+i++;

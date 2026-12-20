@@ -1,0 +1,13 @@
+// Initialization on a conditional path (Mostafa + Amira). The agreed policy
+// tracks initialization in source order: a value stored in one branch counts.
+// An inner declaration hides the outer one only inside its block.
+int v;
+bool ready = true;
+if (ready) then {
+    int v = 5;          // a different v: the outer v is still uninitialized
+    v++;
+}
+v++;                    // error: the outer v has no value yet
+if (ready) then { v = 1; }
+int b = v;              // accepted: v was stored in the then-branch
+b++;

@@ -272,15 +272,10 @@ Example (class above, then `Counter c = new Counter(5); c.value = 7; int g = c.g
 
 - **Declare before use.** A function or method must appear before it is called, as in C. A call to one declared later reports `undeclared function` (or `class has no method`). Recursion works. This single-pass rule follows from generating code while parsing.
 - **Overloading:** functions and methods cannot be overloaded; constructors can, if their parameters differ. The constructor is chosen by the argument count and types (an `int` argument fits a `float` parameter).
-- **Scopes:** a class opens a member scope and each function or constructor opens a parameter scope inside it. Parameters are visible in the body and gone after `}`. The body's own `block` does not open another scope yet (see below).
-- **Syntax errors:** when the parser recovers at the top level, `classes_recover()` closes the scopes that a discarded function or class left open (see the `class_recovery` golden test).
+- **Scopes:** a class opens a member scope and each function or constructor opens a parameter scope inside it. `end_parameters()` calls Amira's `use_scope_for_body()`, so the body's `{` reuses that scope: `function f(int a) { int a; }` reports a duplicate, while a nested `{ int a; }` inside the body shadows the parameter (the inner one prints as `a#N`). Parameters are gone after `}`.
+- **Syntax errors:** when the parser recovers at the top level, `reset_control()` (Amira) closes open blocks and unfinished `if`/loop/`switch` constructs, then `classes_recover()` forgets the discarded function or class (see the `class_recovery` and `methods_recovery` golden tests). The order matters: `reset_control()` first, because it pops each construct and leaves the scopes it opened.
+- **Control flow inside methods:** `if`, loops, `switch`, `break` and `continue` work inside methods and functions with no extra code, because a method body is an ordinary block. `return` inside a loop or `switch` is checked against the function's return type (see `methods_control`).
 
-### Still depends on Amira's section
-
-These are not done because blocks do not enter or leave a scope in `parser.y` yet:
-- **The body block of a function.** Locals share the parameter scope for now, so `function f(int a) { int a; }` reports a duplicate. Once blocks open scopes, the function body should reuse the parameter scope (the hook listed in `WORKLOAD_PHASE2.md`) to keep that behavior.
-- **A name shadowed in a nested block inside a method** (the Amira + Ali cross test).
-- **`return` inside `if`, loops and `switch`** is checked, but no jumps are generated until control flow exists.
-- **Recovery inside a nested block.** `classes_recover()` only runs at the top level.
+Nothing in Member 4's part is waiting on another member any more.
 
 Extra checks beyond the project document are marked *(bonus)* in the table above. The constructors themselves are also a bonus feature.

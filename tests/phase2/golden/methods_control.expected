@@ -1,0 +1,125 @@
+line 44: semantic error: 'a' is already declared in this scope
+line 50: semantic error: 'break' is not inside a loop or switch
+line 29: warning: variable 'count' is declared but never used
+line 54: warning: variable 'r' is declared but never used
+line 55: warning: variable 'q' is declared but never used
+line 56: warning: variable 'z' is declared but never used
+Syntax errors: 0
+Semantic errors: 2
+Quadruples (incomplete)
+(CLASS, Counter, -, -)
+(=, 0, -, count)
+(=, 3, -, limit)
+(FUNC, Counter.bump, -, -)
+(FORMAL, step, -, -)
+(=, 0, -, total)
+(LABEL, -, -, $L1)
+(<, total, limit, $t1)
+(JF, $t1, -, $L2)
+(>, step, 2, $t2)
+(JF, $t2, -, $L3)
+(=, step, -, inner)
+(+, total, inner, $t3)
+(=, $t3, -, total)
+(JMP, -, -, $L4)
+(LABEL, -, -, $L3)
+(+, total, 1, $t4)
+(=, $t4, -, total)
+(LABEL, -, -, $L4)
+(JMP, -, -, $L1)
+(LABEL, -, -, $L2)
+(+, count, total, $t5)
+(=, $t5, -, count)
+(RETURN, count, -, -)
+(ENDFUNC, Counter.bump, -, -)
+(FUNC, Counter.pick, -, -)
+(FORMAL, v, -, -)
+(==, v, 1, $t6)
+(JF, $t6, -, $L7)
+(LABEL, -, -, $L6)
+(RETURN, 10, -, -)
+(JMP, -, -, $L8)
+(LABEL, -, -, $L7)
+(LABEL, -, -, $L8)
+(RETURN, 0, -, -)
+(LABEL, -, -, $L5)
+(ENDFUNC, Counter.pick, -, -)
+(FUNC, Counter.shadow, -, -)
+(FORMAL, count#11, -, -)
+(=, 7, -, count#12)
+(RETURN, count#11, -, -)
+(ENDFUNC, Counter.shadow, -, -)
+(ENDCLASS, Counter, -, -)
+(FUNC, loopy, -, -)
+(FORMAL, n, -, -)
+(=, 0, -, s)
+(=, 0, -, i)
+(LABEL, -, -, $L9)
+(<, i, n, $t7)
+(JF, $t7, -, $L12)
+(JMP, -, -, $L11)
+(LABEL, -, -, $L10)
+(+, i, 1, $t8)
+(=, $t8, -, i)
+(JMP, -, -, $L9)
+(LABEL, -, -, $L11)
+(==, i, 2, $t9)
+(JF, $t9, -, $L13)
+(JMP, -, -, $L10)
+(LABEL, -, -, $L13)
+(+, s, i, $t10)
+(=, $t10, -, s)
+(JMP, -, -, $L10)
+(LABEL, -, -, $L12)
+(RETURN, s, -, -)
+(ENDFUNC, loopy, -, -)
+(FUNC, param_clash, -, -)
+(FORMAL, a, -, -)
+(RETURN, a, -, -)
+(ENDFUNC, param_clash, -, -)
+(FUNC, outside, -, -)
+(FORMAL, p, -, -)
+(=, 2, -, p#21)
+(+, p#21, 1, $t11)
+(=, $t11, -, p#21)
+(ENDFUNC, outside, -, -)
+(NEW, Counter, -, $t12)
+(=, $t12, -, c)
+(PARAM, c, -, -)
+(PARAM, 5, -, -)
+(CALL, Counter.bump, 2, $t13)
+(=, $t13, -, r)
+(PARAM, c, -, -)
+(PARAM, 1, -, -)
+(CALL, Counter.pick, 2, $t14)
+(=, $t14, -, q)
+(PARAM, 4, -, -)
+(CALL, loopy, 1, $t15)
+(=, $t15, -, z)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 Counter class - 0 1 1 0 0 1 -
+2 count attribute int 1 2 1 1 1 0 -
+3 limit attribute int 1 3 1 1 1 0 -
+4 bump method int 1 5 1 0 1 2 (int)
+5 step parameter int 2 5 1 1 0 0 -
+6 total variable int 2 6 1 1 0 0 -
+7 inner variable int 4 9 1 1 0 0 -
+8 pick method int 1 19 1 0 1 6 (int)
+9 v parameter int 6 19 1 1 0 0 -
+10 shadow method int 1 28 1 0 1 7 (int)
+11 count parameter int 7 28 1 1 0 0 -
+12 count variable int 8 29 1 0 0 0 -
+13 loopy function int 0 34 1 0 0 9 (int)
+14 n parameter int 9 34 1 1 0 0 -
+15 s variable int 9 35 1 1 0 0 -
+16 i variable int 10 36 1 1 0 0 -
+17 param_clash function int 0 43 1 0 0 13 (int)
+18 a parameter int 13 43 1 1 0 0 -
+19 outside function - 0 48 1 0 0 14 (int)
+20 p parameter int 14 48 1 0 0 0 -
+21 p variable int 15 49 1 1 0 0 -
+22 c object Counter 0 53 1 1 0 0 -
+23 r variable int 0 54 1 0 0 0 -
+24 q variable int 0 55 1 0 0 0 -
+25 z variable int 0 56 1 0 0 0 -

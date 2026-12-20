@@ -1,0 +1,31 @@
+Syntax errors: 0
+Semantic errors: 0
+Quadruples
+(=, 2, -, day)
+(=, 0, -, hours)
+(==, day, 1, $t1)
+(JF, $t1, -, $L3)
+(LABEL, -, -, $L2)
+(=, 8, -, hours)
+(JMP, -, -, $L1)
+(JMP, -, -, $L4)
+(LABEL, -, -, $L3)
+(==, day, 2, $t2)
+(JF, $t2, -, $L5)
+(LABEL, -, -, $L4)
+(JMP, -, -, $L6)
+(LABEL, -, -, $L5)
+(==, day, 3, $t3)
+(JF, $t3, -, $L7)
+(LABEL, -, -, $L6)
+(=, 4, -, hours)
+(JMP, -, -, $L8)
+(LABEL, -, -, $L7)
+(LABEL, -, -, $L8)
+(+, hours, 1, hours)
+(LABEL, -, -, $L1)
+(+, hours, 1, hours)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 day variable int 0 2 1 1 0 0 -
+2 hours variable int 0 3 1 1 0 0 -

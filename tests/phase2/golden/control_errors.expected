@@ -1,0 +1,69 @@
+line 3: semantic error: 'break' is not inside a loop or switch
+line 4: semantic error: 'continue' is not inside a loop
+line 5: semantic error: 'continue' is not inside a loop
+line 6: semantic error: condition of 'if' must be bool, got int
+line 7: semantic error: condition of 'while' must be bool, got float
+line 8: semantic error: condition of 'repeat-until' must be bool, got string
+line 9: semantic error: condition of 'for' must be bool, got int
+line 10: semantic error: duplicate case value 1
+line 10: semantic error: more than one 'default' in a switch
+line 11: semantic error: 'case' after 'default' can never be reached; put 'default' last
+Syntax errors: 0
+Semantic errors: 10
+Quadruples (incomplete)
+(=, 1, -, x)
+(==, x, 1, $t1)
+(JF, $t1, -, $L3)
+(LABEL, -, -, $L2)
+(LABEL, -, -, $L3)
+(LABEL, -, -, $L1)
+(JF, x, -, $L4)
+(=, 2, -, x)
+(LABEL, -, -, $L4)
+(LABEL, -, -, $L5)
+(JF, 1.5, -, $L6)
+(JMP, -, -, $L5)
+(LABEL, -, -, $L6)
+(LABEL, -, -, $L7)
+(LABEL, -, -, $L8)
+(JF, "a", -, $L7)
+(LABEL, -, -, $L9)
+(=, 0, -, i)
+(LABEL, -, -, $L10)
+(JF, i, -, $L13)
+(JMP, -, -, $L12)
+(LABEL, -, -, $L11)
+(+, i, 1, i)
+(JMP, -, -, $L10)
+(LABEL, -, -, $L12)
+(JMP, -, -, $L11)
+(LABEL, -, -, $L13)
+(==, x, 1, $t2)
+(JF, $t2, -, $L16)
+(LABEL, -, -, $L15)
+(=, 1, -, x)
+(JMP, -, -, $L17)
+(LABEL, -, -, $L16)
+(==, x, 1, $t3)
+(JF, $t3, -, $L18)
+(LABEL, -, -, $L17)
+(=, 2, -, x)
+(JMP, -, -, $L19)
+(LABEL, -, -, $L18)
+(LABEL, -, -, $L19)
+(JMP, -, -, $L20)
+(LABEL, -, -, $L20)
+(LABEL, -, -, $L14)
+(LABEL, -, -, $L22)
+(=, 1, -, x)
+(JMP, -, -, $L23)
+(==, x, 2, $t4)
+(JF, $t4, -, $L24)
+(LABEL, -, -, $L23)
+(=, 2, -, x)
+(LABEL, -, -, $L24)
+(LABEL, -, -, $L21)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 x variable int 0 2 1 1 0 0 -
+2 i variable int 4 9 1 1 0 0 -

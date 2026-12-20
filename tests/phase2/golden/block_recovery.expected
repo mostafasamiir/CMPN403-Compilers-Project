@@ -1,0 +1,22 @@
+line 4: syntax error, unexpected ;
+line 6: syntax error, unexpected ;
+line 3: warning: variable 'x' is declared but never used
+line 4: warning: variable 'a' is declared but never used
+Syntax errors: 2
+Semantic errors: 0
+Quadruples (incomplete)
+(=, 1, -, x)
+(=, 1, -, a)
+(=, 2, -, x)
+(=, 3, -, after)
+(LABEL, -, -, $L1)
+(>, after, 0, $t1)
+(JF, $t1, -, $L2)
+(-, after, 1, after)
+(JMP, -, -, $L1)
+(LABEL, -, -, $L2)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 x variable int 0 3 1 0 0 0 -
+2 a variable int 1 4 1 0 0 0 -
+3 after variable int 0 7 1 1 0 0 -
