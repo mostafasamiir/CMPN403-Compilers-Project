@@ -36,13 +36,16 @@ Project/
 ├── src/
 │   ├── lexer.l              # Lex: token definitions
 │   ├── compiler.c, compiler.h  # Phase II storage, diagnostics and reporting
+│   ├── types.c, types.h     # Phase II types and type checks
 │   └── parser.y             # Yacc: grammar + main()
 ├── tests/
 │   ├── valid/               # programs that MUST parse successfully
-│   └── invalid/             # programs that MUST produce syntax errors
+│   ├── invalid/             # programs that MUST produce syntax errors
+│   └── phase2/              # Phase II module tests (infrastructure, types)
 ├── docs/
 │   ├── language_spec.md              # language syntax
 │   ├── tokens.md                     # token list + descriptions
+│   ├── types.md                      # Phase II type rules and checks
 │   ├── declarations_expressions.md   # Member 2's section
 │   ├── control_flow_blocks.md        # Member 3's section
 │   └── functions_classes.md          # Member 4's section
