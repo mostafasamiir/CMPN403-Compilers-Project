@@ -1,0 +1,11 @@
+// char: declarations, copies and comparisons work; char is not a number
+char first = 'a';
+char last = 'z';
+char grade;
+grade = first;
+bool ordered = first < last;
+bool same = grade == 'a';
+int code = first;
+char next = first + 1;
+string word = last;
+grade++;

@@ -54,9 +54,15 @@ for %%F in (tests\invalid\*.txt) do (
 rem Phase II golden tests: diagnostics, quadruples and symbol table
 rem must match NAME.expected exactly (fc ignores CRLF vs LF).
 for %%F in (tests\phase2\golden\*.txt) do (
+    set "want=0"
+    findstr /R /B /C:"Syntax errors: [1-9]" /C:"Semantic errors: [1-9]" "%%~dpnF.expected" >nul && set "want=1"
     "%PROJECT_DIR%compiler.exe" "%%F" >"%report%" 2>&1
+    set "actual=!errorlevel!"
     fc "%report%" "%%~dpnF.expected" >nul
-    if errorlevel 1 (
+    if not "!actual!"=="!want!" (
+        echo FAIL ^(golden^): %%F ^(expected exit !want!, got !actual!^)
+        set /a failed+=1
+    ) else if errorlevel 1 (
         echo FAIL ^(golden^): %%F
         set /a failed+=1
     ) else (

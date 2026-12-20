@@ -1,0 +1,24 @@
+line 2: warning: variable 'total' is declared but never used
+line 5: warning: variable 'ratio' is declared but never used
+line 12: warning: variable 'copy' is declared but never used
+Syntax errors: 0
+Semantic errors: 0
+Quadruples
+(=, 5, -, total)
+(=, 7, -, total)
+(=, 0.5, -, ratio)
+(=, 1, -, ratio)
+(=, 0, -, steps)
+(+, steps, 1, steps)
+(=, 0, -, sum)
+(+, sum, 2, sum)
+(=, 3, -, seen)
+(=, seen, -, copy)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 total variable int 0 2 1 0 0 0 -
+2 ratio variable float 0 5 1 0 0 0 -
+3 steps variable int 0 7 1 1 0 0 -
+4 sum variable int 0 9 1 1 0 0 -
+5 seen variable int 0 11 1 1 0 0 -
+6 copy variable int 0 12 1 0 0 0 -
