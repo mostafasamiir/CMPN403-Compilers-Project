@@ -105,8 +105,7 @@ The Linux versions are from Ubuntu 24.04 (under WSL), where a clean build passes
 | `src/types.c`, `types.h` | Mostafa | Types and the shared type-compatibility rules |
 | `src/semantics.c`, `semantics.h` | Mostafa | Declarations, variable checks, expressions, assignments |
 | `src/control.c`, `control.h` | Amira | Block scopes, labels and jumps for control flow, control-flow checks |
-
-> `TODO(Ali)`: add your C modules here if you create any.
+| `src/classes.c`, `classes.h` | Ali | Functions, methods, constructors, classes, objects: registration, call and member-access checks, FUNC/CALL/RETURN/NEW/GETFIELD/SETFIELD quadruples |
 
 ---
 
