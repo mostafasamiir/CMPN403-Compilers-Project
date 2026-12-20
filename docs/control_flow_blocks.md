@@ -69,22 +69,26 @@ statement        : assignment SEMICOLON | call SEMICOLON | method_call SEMICOLON
                  | return_stmt ;
 statement_list   : statement | statement_list statement ;
 declaration_list : var_decl SEMICOLON | declaration_list var_decl SEMICOLON ;
-block            : LBRACE RBRACE
-                 | LBRACE declaration_list RBRACE
-                 | LBRACE statement_list RBRACE
-                 | LBRACE declaration_list statement_list RBRACE ;
+block            : block_open RBRACE
+                 | block_open declaration_list RBRACE
+                 | block_open statement_list RBRACE
+                 | block_open declaration_list statement_list RBRACE ;
+block_open       : LBRACE ;
 
-if_stmt     : IF LPAREN expression RPAREN THEN statement %prec LOWER_THAN_ELSE
-            | IF LPAREN expression RPAREN THEN statement ELSE statement ;
+if_stmt     : if_head statement %prec LOWER_THAN_ELSE
+            | if_head statement ELSE statement ;
+if_head     : IF LPAREN expression RPAREN THEN ;
 while_stmt  : WHILE LPAREN expression RPAREN statement ;
 repeat_stmt : REPEAT statement UNTIL LPAREN expression RPAREN SEMICOLON ;
 for_stmt    : FOR LPAREN for_start SEMICOLON expression SEMICOLON assignment RPAREN statement ;
 for_start   : var_decl | assignment ;
 switch_stmt : SWITCH LPAREN expression RPAREN LBRACE case_list RBRACE ;
 case_list   : %empty | case_list case_item ;
-case_item   : CASE expression COLON | CASE expression COLON statement_list
-            | DEFAULT COLON | DEFAULT COLON statement_list ;
+case_item   : case_label | case_label statement_list ;
+case_label  : CASE expression COLON | DEFAULT COLON ;
 ```
+
+The actions are left out here. Phase II added three small helper rules so that an action can run at the right moment: `block_open` opens the scope as soon as `{` is read, `if_head` emits the jump after the condition and before the then-part, and `case_label` holds the action of a `case` or `default` label once instead of twice. Writing the same action in two alternatives that start the same way would give Bison a conflict. The other rules put their actions in the middle of the rule (section 5).
 
 **Result:** the whole parser builds with **0 shift/reduce and 0 reduce/reduce conflicts**.
 
