@@ -130,7 +130,7 @@ While the sections were being written, the bottom of `parser.y` had a **TEMPORAR
 | `invalid/syntax_errors_01_declarations.txt` | `line 10: syntax error, unexpected ;, expecting =`, exit 1 | `const` without a value |
 | `invalid/syntax_errors_02_expressions.txt` | `line 10: syntax error, unexpected ;`, exit 1 | missing right operand |
 
-Each invalid file has **one** error, because the parser stops at the first error until error recovery is added in Phase II.
+Each invalid file has **one** error, so it prints exactly one message. The parser recovers after an error and keeps going; `tests/phase2/recovery.txt` checks a file with several errors.
 
 These inputs were also checked and are all rejected: `int = 5;`, `x = (2 * 3;`, `x == ;`, `int x` (missing `;`), `const LIMIT = 3;`, `x = 3 4;`, `int a,, b;`, `x = a +* b;`, `5 = x;`.
 

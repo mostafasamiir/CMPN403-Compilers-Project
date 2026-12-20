@@ -2,8 +2,8 @@
 // Test:     syntax_errors_05_classes  (Member 4)
 // Expect:   "line 16: syntax error, unexpected ;, expecting identifier" (exit code 1)
 // Error:    dot operator with no attribute or method name after it
-// Note:     one error per file; the parser stops at the first
-//           error until error recovery is added in Phase II
+// Note:     one error per file, so this is the only message;
+//           tests/phase2/recovery.txt covers several errors
 // ==========================================================
 
 class Box {                  // valid class and objects before the error
