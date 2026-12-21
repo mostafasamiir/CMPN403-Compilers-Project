@@ -1,0 +1,55 @@
+int g;
+outer();
+g++;
+function outer() { middle(); }
+function middle() { leaf(); }
+function leaf() { g = 1; }
+
+int unused;
+function int deadRead() {
+    if (false) then return unused;
+    return 1;
+}
+int result = deadRead();
+
+class Cell {
+    int value;
+    function set() { value = 3; }
+    function int get() { return value; }
+}
+Cell a = new Cell();
+Cell b = new Cell();
+a.value = 1;
+if (false) then a = b;
+a.value++;
+bool flag = true;
+if (flag) then {
+    a = b;
+    b.value = 4;
+} else a.value = 5;
+a.value++;
+
+Cell c = new Cell();
+Cell d = new Cell();
+if (flag) then c = d;
+c.set();
+c.value++;
+
+Cell e = new Cell();
+forwardSet(e);
+e.value++;
+function forwardSet(Cell p) { setAlias(p); }
+function setAlias(Cell q) {
+    Cell alias = q;
+    alias.value = 5;
+}
+result += forwardGet(e);
+function int forwardGet(Cell p) { return nestedGet(p); }
+function int nestedGet(Cell q) { return q.get(); }
+
+Cell f = new Cell();
+Cell h = new Cell();
+if (flag) then f = h;
+forwardSet(f);
+result += f.value;
+result++;

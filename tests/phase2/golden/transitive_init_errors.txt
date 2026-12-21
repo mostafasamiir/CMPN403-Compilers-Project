@@ -1,0 +1,34 @@
+int g;
+int value = outer();
+function int outer() { return middle(); }
+function int middle() { return leaf(); }
+function int leaf() { return g; }
+
+class Cell {
+    int value;
+    function int get() { return value; }
+}
+Cell a = new Cell();
+Cell b = new Cell();
+b.value = 1;
+if (false) then a = b;
+a.value++;
+
+bool flag = true;
+if (flag) then b = a;
+b.value++;
+
+Cell c = new Cell();
+int bad = forwardGet(c);
+function int forwardGet(Cell p) { return nestedGet(p); }
+function int nestedGet(Cell q) {
+    Cell alias = q;
+    return alias.get();
+}
+
+Cell d = new Cell();
+function maybeSet(Cell p, bool condition) {
+    if (condition) then p.value = 1;
+}
+maybeSet(d, flag);
+d.value++;

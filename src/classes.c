@@ -156,6 +156,7 @@ static void preserve_arguments(int count)
 
 bool require_global(Symbol *symbol)
 {
+    if (fn.active && !symbol->scope->parent && !can_fall_through(fn.entry)) return true;
     /* Earlier field initializers run before later fields and the constructor. */
     if (current_class && (!fn.active || fn.constructor) && current_class->initializes)
         for (Symbol **p = current_class->initializes; *p; ++p)
@@ -182,7 +183,7 @@ static Symbol *live_global(Symbol *s)
 
 static bool ready_to_call(const Symbol *f, int line)
 {
-    if (!f->requires) return true;
+    if (!f->requires || (fn.active && !can_fall_through(fn.entry))) return true;
     for (Symbol **p = f->requires; *p; ++p) {
         Symbol *s = live_global(*p);
         if (s && f->kind == CONSTRUCTOR && f->owner && f->owner->initializes) {
@@ -198,24 +199,21 @@ static bool ready_to_call(const Symbol *f, int line)
     return true;
 }
 
-/* NEW gives each allocation a stable identity. Plain copies retain it.
- * Parameters and opaque results have no locally known allocation. */
+/* Only a unique reaching allocation can receive a definite write. */
 const Quad *instance_of(const char *place)
 {
     if (!place || !strcmp(place, "this")) return NULL;
-    const Quad *instance = NULL;
-    const Quad *start = fn.entry ? fn.entry->next : first_quad();
-    for (const Quad *q = start; q; q = q->next) {
-        if (!q->result || strcmp(q->result, place)) continue;
-        if (!strcmp(q->op, "NEW")) instance = q;
-        else if (!strcmp(q->op, "=")) instance = q->instance;
-    }
+    size_t count;
+    const Quad **instances = reaching_instances(fn.entry, place, &count);
+    const Quad *instance = count == 1 ? instances[0] : NULL;
+    free(instances);
     return instance;
 }
 
 bool check_field_read(const char *receiver, Symbol *field, int line)
 {
     if (field->kind != ATTRIBUTE || field->has_default) return true;
+    if (fn.active && !can_fall_through(fn.entry)) return true;
     if (!receiver || !strcmp(receiver, "this")) {
         if (fn.symbol && fn.entry && !binding_written(fn.entry, NULL, field, false)) {
             if (fn.constructor) {
@@ -226,17 +224,46 @@ bool check_field_read(const char *receiver, Symbol *field, int line)
         }
         return true;
     }
-    const Quad *instance = instance_of(receiver);
-    if (!instance || binding_written(instance, instance, field, false)) return true;
-    error_at(line, "attribute '%s.%s' is used before being initialized", receiver, field->name);
-    return false;
+    size_t count;
+    const Quad **instances = reaching_instances(fn.entry, receiver, &count);
+    bool ok = true;
+    for (size_t i = 0; i < count; ++i) {
+        const Quad *instance = instances[i];
+        if (!instance || !instance_field_missing(fn.entry, receiver, instance, field)) continue;
+        if (fn.symbol && !strcmp(instance->op, "FORMAL")) {
+            add_field_effect(&fn.symbol->parameter_reads, instance->formal_index, field);
+            continue;
+        }
+        error_at(line, "attribute '%s.%s' is used before being initialized", receiver, field->name);
+        ok = false;
+        break;
+    }
+    free(instances);
+    return ok;
+}
+
+static Symbol *live_field(Symbol *field)
+{
+    if (!field->prototype) return field;
+    Scope *root = current_scope();
+    while (root->parent) root = root->parent;
+    Symbol *cls = find_in_scope(root, field->owner->name);
+    Symbol *live = cls ? find_in_scope(cls->members, field->name) : NULL;
+    return live ? live : field;
+}
+
+static bool parameters_ready(const Symbol *f, const Expr *args, int line)
+{
+    for (FieldEffect *e = f->parameter_reads; e; e = e->next)
+        if (!check_field_read(args[e->parameter].place, live_field(e->field), line)) return false;
+    return true;
 }
 
 static bool receiver_ready(const Symbol *method, const char *place, int line)
 {
     if (!method->reads) return true;
     for (Symbol **p = method->reads; *p; ++p)
-        if (!check_field_read(place, *p, line)) return false;
+        if (!check_field_read(place, live_field(*p), line)) return false;
     return true;
 }
 
@@ -304,6 +331,16 @@ static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, i
     const Quad *instance = instance_of(receiver);
     Quad *call = emit("CALL", qualified(f), passed_text, place);
     call->instance = instance;
+    call->receiver = receiver;
+    call->unknown_receiver = receiver && strcmp(receiver, "this") && !instance;
+    for (FieldEffect *e = f->parameter_writes; e; e = e->next) {
+        const Quad *target = instance_of(args[e->parameter].place);
+        const char *place = args[e->parameter].place;
+        InstanceWrite *write = malloc(sizeof *write);
+        if (!write) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+        *write = (InstanceWrite){target, place, live_field(e->field), call->instance_writes};
+        call->instance_writes = write;
+    }
     record_call(call, f);
     return (Expr){f->kind == CONSTRUCTOR ? type_of(TYPE_VOID) : result, place, NULL};
 }
@@ -416,9 +453,10 @@ void end_parameters(void)
         }
     fn.unset = uninitialized_symbols(true, &fn.unset_count);
     fn.entry = emit("FUNC", fn.name, NULL, NULL);
+    int index = 0;
     for (const Symbol *s = first_symbol(); s; s = s->next)
         if (s->scope == fn.scope && s->kind == PARAMETER)
-            emit("FORMAL", symbol_place(s), NULL, NULL);
+            emit("FORMAL", symbol_place(s), NULL, NULL)->formal_index = index++;
     /* The body's `{` reuses the parameter scope, so a local named like a
      * parameter is reported as a duplicate. */
     use_scope_for_body();
@@ -468,6 +506,15 @@ void end_function(void)
             if (s->kind == ATTRIBUTE && s->owner == current_class
                 && binding_written(fn.entry, NULL, s, true))
                 add_binding(&fn.symbol->fields, s);
+    if (fn.symbol && fn.entry)
+        for (const Quad *q = fn.entry->next; q && !strcmp(q->op, "FORMAL"); q = q->next) {
+            const Symbol *param = param_at(fn.symbol, q->formal_index);
+            if (!param || !param->class_type) continue;
+            for (Symbol *s = first_symbol(); s; s = s->next)
+                if (s->kind == ATTRIBUTE && s->owner == param->class_type
+                    && binding_written(q, q, s, true))
+                    add_field_effect(&fn.symbol->parameter_writes, q->formal_index, s);
+        }
     restore_globals(fn.errors_at_entry == semantic_count() + syntax_count());
     emit("ENDFUNC", fn.name, NULL, NULL);
     leave_scope();
@@ -531,7 +578,7 @@ Expr call_function(const char *name, int count, int line)
     } else if (f->kind != FUNCTION_SYMBOL && f->kind != METHOD) {
         error_at(line, "'%s' is not a function", name);
     } else if (arguments_match(f, qualified(f), args, count, line, true) && ready_to_call(f, line)
-               && receiver_ready(f, "this", line)) {
+               && receiver_ready(f, "this", line) && parameters_ready(f, args, line)) {
         /* Inside a class, a plain method name calls it on the current object. */
         result = emit_call(f, f->kind == METHOD ? "this" : NULL, args, count);
     }
@@ -558,7 +605,7 @@ Expr call_method(Expr receiver, const char *name, int count, int line)
             error_at(line, "'%s' is an attribute of class '%s', not a method",
                      name, type_name(receiver.type));
         else if (arguments_match(m, qualified(m), args, count, line, true) && ready_to_call(m, line)
-                 && receiver_ready(m, receiver.place, line))
+                 && receiver_ready(m, receiver.place, line) && parameters_ready(m, args, line))
             result = emit_call(m, receiver.place, args, count);
     }
     arg_discard(count);
@@ -620,6 +667,12 @@ void note_attributes(void)
         /* A forward method's receiver summaries must refer to the
          * same field IDs as assignments in the emitting pass. */
         for (Symbol *f = first_prototype(); f; f = f->next) {
+            for (FieldEffect *e = f->parameter_reads; e; e = e->next)
+                if (e->field->owner && !strcmp(e->field->owner->name, class_name)
+                    && !strcmp(e->field->name, s->name)) e->field = s;
+            for (FieldEffect *e = f->parameter_writes; e; e = e->next)
+                if (e->field->owner && !strcmp(e->field->owner->name, class_name)
+                    && !strcmp(e->field->name, s->name)) e->field = s;
             if (!f->owner || strcmp(f->owner->name, class_name)) continue;
             if (f->reads)
                 for (Symbol **p = f->reads; *p; ++p)
@@ -704,7 +757,7 @@ Expr new_object(const char *name, int count, int line)
             }
         }
 
-        if (!failed && ready_to_call(c, line) && (!chosen || ready_to_call(chosen, line))) {
+        if (!failed && ready_to_call(c, line) && (!chosen || (ready_to_call(chosen, line) && parameters_ready(chosen, args, line)))) {
             preserve_arguments(count);
             const char *object = new_temp();
             record_call(emit("NEW", name, NULL, object), c);

@@ -14,6 +14,19 @@ typedef struct Scope {
     struct Scope *parent;
 } Scope;
 
+typedef struct FieldEffect {
+    int parameter;
+    struct Symbol *field;
+    struct FieldEffect *next;
+} FieldEffect;
+
+typedef struct InstanceWrite {
+    const struct Quad *instance;
+    const char *place;
+    struct Symbol *field;
+    struct InstanceWrite *next;
+} InstanceWrite;
+
 typedef struct Symbol {
     unsigned id;
     const char *name, *type;
@@ -25,6 +38,7 @@ typedef struct Symbol {
     const char *signature;
     struct Symbol **initializes; /* null-terminated globals guaranteed by a call */
     struct Symbol **requires, **fields, **reads;
+    FieldEffect *parameter_reads, *parameter_writes;
     bool prototype, has_default;
     struct Symbol *next;
 } Symbol;
@@ -36,6 +50,10 @@ typedef struct Quad {
     Symbol *written;    /* direct assignment */
     const Symbol *callee;
     const struct Quad *instance; /* NEW instruction identifying a known receiver */
+    InstanceWrite *instance_writes;
+    int formal_index;
+    bool unknown_receiver;
+    const char *receiver;
     Symbol **undo;      /* globals first initialized by a discarded call */
 } Quad;
 
@@ -48,7 +66,8 @@ void leave_scope(void);
 Symbol *first_symbol(void);
 Symbol *first_prototype(void);
 extern bool collecting;
-void finish_collection(void);
+bool finish_collection(void);
+void add_field_effect(FieldEffect **effects, int parameter, Symbol *field);
 void add_binding(Symbol ***list, Symbol *symbol);
 Symbol **uninitialized_symbols(bool globals_only, size_t *count);
 Symbol *find_in_scope(const Scope *scope, const char *name);

@@ -757,15 +757,16 @@ int main(int argc, char **argv)
     }
     if (argc == 2) fclose(input);
     collecting = true;
-    yy_scan_bytes(source, (int)length);
-    yyparse();
-    reset_control();
-    classes_cleanup();
-    finish_collection();
-    yylex_destroy();
-    yylineno = 1;
-    brace_depth = 0;
-    yylloc = (YYLTYPE){1, 1, 1, 1};
+    do {
+        yy_scan_bytes(source, (int)length);
+        yyparse();
+        reset_control();
+        classes_cleanup();
+        yylex_destroy();
+        yylineno = 1;
+        brace_depth = 0;
+        yylloc = (YYLTYPE){1, 1, 1, 1};
+    } while (finish_collection());
     yy_scan_bytes(source, (int)length);
     free(source);
     int status = yyparse();

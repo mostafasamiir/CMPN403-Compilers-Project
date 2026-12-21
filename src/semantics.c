@@ -260,6 +260,7 @@ static void store_target(Target target, const char *value)
     Quad *store = mark_quads().tail;
     store->written = target.symbol;
     store->instance = instance;
+    store->unknown_receiver = target.receiver && strcmp(target.receiver, "this") && !instance;
 }
 
 /* target = target op rhs. A field is loaded first and stored back after. */

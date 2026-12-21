@@ -1,0 +1,89 @@
+line 2: semantic error: call to 'outer' requires initialized global 'g'
+line 15: semantic error: attribute 'a.value' is used before being initialized
+line 19: semantic error: attribute 'b.value' is used before being initialized
+line 22: semantic error: attribute 'c.value' is used before being initialized
+line 34: semantic error: attribute 'd.value' is used before being initialized
+line 2: warning: variable 'value' is declared but never used
+line 22: warning: variable 'bad' is declared but never used
+Syntax errors: 0
+Semantic errors: 5
+Quadruples (incomplete)
+(FUNC, outer, -, -)
+(CALL, middle, 0, $t1)
+(RETURN, $t1, -, -)
+(ENDFUNC, outer, -, -)
+(FUNC, middle, -, -)
+(CALL, leaf, 0, $t2)
+(RETURN, $t2, -, -)
+(ENDFUNC, middle, -, -)
+(FUNC, leaf, -, -)
+(RETURN, g, -, -)
+(ENDFUNC, leaf, -, -)
+(CLASS, Cell, -, -)
+(FUNC, Cell.get, -, -)
+(RETURN, value#7, -, -)
+(ENDFUNC, Cell.get, -, -)
+(ENDCLASS, Cell, -, -)
+(NEW, Cell, -, $t3)
+(=, $t3, -, a)
+(NEW, Cell, -, $t4)
+(=, $t4, -, b)
+(SETFIELD, b, Cell.value, 1)
+(JF, false, -, $L1)
+(=, b, -, a)
+(LABEL, -, -, $L1)
+(=, true, -, flag)
+(JF, flag, -, $L2)
+(=, a, -, b)
+(LABEL, -, -, $L2)
+(NEW, Cell, -, $t5)
+(=, $t5, -, c)
+(FUNC, forwardGet, -, -)
+(FORMAL, p, -, -)
+(PARAM, p, -, -)
+(CALL, nestedGet, 1, $t6)
+(RETURN, $t6, -, -)
+(ENDFUNC, forwardGet, -, -)
+(FUNC, nestedGet, -, -)
+(FORMAL, q, -, -)
+(=, q, -, alias)
+(PARAM, alias, -, -)
+(CALL, Cell.get, 1, $t7)
+(RETURN, $t7, -, -)
+(ENDFUNC, nestedGet, -, -)
+(NEW, Cell, -, $t8)
+(=, $t8, -, d)
+(FUNC, maybeSet, -, -)
+(FORMAL, p#21, -, -)
+(FORMAL, condition, -, -)
+(JF, condition, -, $L3)
+(SETFIELD, p#21, Cell.value, 1)
+(LABEL, -, -, $L3)
+(ENDFUNC, maybeSet, -, -)
+(PARAM, d, -, -)
+(PARAM, flag, -, -)
+(CALL, maybeSet, 2, -)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 g variable int 0 1 0 1 0 0 -
+2 value variable int 0 2 0 0 0 0 -
+3 outer function int 0 3 1 0 0 1 ()
+4 middle function int 0 4 1 0 0 2 ()
+5 leaf function int 0 5 1 0 0 3 ()
+6 Cell class - 0 7 1 0 0 4 -
+7 value attribute int 4 8 1 1 6 0 -
+8 get method int 4 9 1 0 6 5 ()
+9 a object Cell 0 11 1 1 0 0 -
+10 b object Cell 0 12 1 1 0 0 -
+11 flag variable bool 0 17 1 1 0 0 -
+12 c object Cell 0 21 1 1 0 0 -
+13 bad variable int 0 22 0 0 0 0 -
+14 forwardGet function int 0 23 1 0 0 6 (Cell)
+15 p parameter Cell 6 23 1 1 0 0 -
+16 nestedGet function int 0 24 1 0 0 7 (Cell)
+17 q parameter Cell 7 24 1 1 0 0 -
+18 alias object Cell 7 25 1 1 0 0 -
+19 d object Cell 0 29 1 1 0 0 -
+20 maybeSet function - 0 30 1 0 0 8 (Cell,bool)
+21 p parameter Cell 8 30 1 1 0 0 -
+22 condition parameter bool 8 30 1 1 0 0 -
