@@ -225,7 +225,7 @@ A class, its attribute, constructor and method (source in [`functions_classes.md
 ```text
 ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 1 Counter class - 0 1 1 0 0 1 -
-2 value attribute int 1 2 1 0 1 0 -
+2 value attribute int 1 2 1 1 1 0 -
 3 new constructor - 1 3 1 0 1 2 (int)
 4 start parameter int 2 3 1 1 0 0 -
 5 get method int 1 4 1 0 1 3 ()
@@ -392,7 +392,9 @@ Type rules:
 - `<` `<=` `>` `>=` need two numbers or two `char`s. `==` and `!=` need two numbers or two values of the same type.
 - `&&`, `||` and `!` need `bool`.
 
-The compiler tracks initialization in source order, so an assignment inside a conditional can mark a variable initialized even when that branch might never run. A `for` step's writes are applied after checking its body, preventing the step from incorrectly initializing variables on the first iteration. A failed operand suppresses follow-up type errors in the enclosing expression. See [`types.md`](types.md) and [`declarations_expressions.md`](declarations_expressions.md).
+Defining a function leaves the caller's globals unchanged. A successful call initializes a global if every returning path writes it. Writes inside a known skipped `if` arm or a known zero-iteration `while` or `for` loop leave outer variables unchanged. For unknown conditions, ordinary assignments still count in source order, so a conditional write may count even if the branch never runs.
+
+The compiler checks a `for` update after analyzing the body. A previously unset variable must receive a value on every path reaching its update read, including paths through `continue`. A failed operand suppresses follow-up type errors in the enclosing expression. See [`types.md`](types.md) and [`declarations_expressions.md`](declarations_expressions.md).
 
 ### Scopes and control flow
 
@@ -541,7 +543,9 @@ The golden tests for declarations and expressions cover:
 - variables written but never read (`unread`);
 - `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
-Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 48 program fixtures (11 syntax-valid, 11 syntax-invalid, 26 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls. For a file-based demonstration, run the compiler on these inputs from the repository root.
+Run all 54 checks with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 50 program fixtures (11 syntax-valid, 11 syntax-invalid, 28 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls.
+
+The `submission_valid` and `submission_errors` fixtures check global writes across calls, skipped assignments and reads in loop updates. They also verify that a switch requires a value even with only a default label, and that both Boolean cases cover all possible values without a default. For a file-based demonstration, run the compiler on these inputs from the repository root.
 
 | Input | Syntax errors | Semantic errors | Exit code | What to inspect |
 |---|---:|---:|---:|---|

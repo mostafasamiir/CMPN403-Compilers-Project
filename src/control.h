@@ -29,6 +29,11 @@ void use_scope_for_body(void);
  * scope and forget every unfinished if, loop and switch. */
 void reset_control(void);
 
+/* Check reachable exits, optionally ignoring paths that wrote a symbol.
+ * A step label restricts exits to paths reaching that for-loop update. */
+bool reaches_exit(const Quad *entry, const Symbol *without_write, const char *step);
+bool defer_step_read(Symbol *symbol, int line);
+
 /* ---- if-then-else ----------------------------------------------- */
 void if_test(int line, Expr cond);   /* after `if (cond) then` */
 void if_else(void);                  /* at `else`              */
@@ -52,7 +57,7 @@ void for_body(void);                 /* after the step, at `)` */
 void for_end(void);                  /* after the body         */
 
 /* ---- switch ----------------------------------------------------- */
-void switch_begin(Expr value);       /* after `switch (value)` */
+void switch_begin(int line, Expr value);
 void case_begin(void);               /* at `case`              */
 void case_test(int line, Expr value);/* after `case value:`    */
 void default_label(int line);        /* at `default:`          */

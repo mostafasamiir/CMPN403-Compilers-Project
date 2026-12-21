@@ -190,11 +190,13 @@ class Counter {
 ```text
 ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 1 Counter class - 0 1 1 0 0 1 -
-2 value attribute int 1 2 1 0 1 0 -
+2 value attribute int 1 2 1 1 1 0 -
 3 new constructor - 1 3 1 0 1 2 (int)
 4 start parameter int 2 3 1 1 0 0 -
 5 get method int 1 4 1 0 1 3 ()
 ```
+
+Reading `this.value` sets the attribute's `Used` flag. Assignments to globals inside a function, method or constructor apply to the caller only after a successful call and only when every returning path writes the global. A discarded call leaves the caller's initialization state unchanged.
 
 ### Checks and messages
 

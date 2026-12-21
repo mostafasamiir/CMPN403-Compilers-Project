@@ -154,7 +154,9 @@ Every block, `if`, loop and `switch` that is still open sits on a **stack**, wit
 - A name declared in an inner block **hides** the outer one only inside that block. Quadruples write the inner one as `name#ID`, its symbol ID.
 - Two sibling blocks have separate scopes, so both can declare `y`.
 - After `}`, the outer name is visible again. Closed scopes stay in the printed symbol table.
-- Initialization is tracked in source order (the team's policy), so a value stored in only one branch of an `if` still counts. Storing into an inner `v` that hides an outer one does not initialize the outer `v` (`conditional_init.txt`). A `for` step's writes are applied after checking the body because the step executes after the first body iteration (`edge_cases.txt`).
+- A known false `if`, `while` or `for` condition prevents body writes from initializing outer bindings. A known true `if` skips the effects of its `else`. Unknown conditions retain source-order tracking (`conditional_init.txt`).
+- A `for` update cannot initialize the first iteration's body. If the update reads an unset variable, the compiler checks every path reaching the update, including `continue`. A path ending in `break` or `return` skips the update.
+- A `switch` requires a value, even with only a `default`. For a Boolean selector, `case true` and `case false` cover both values in either order. A reachable `break` can still lead to a missing return.
 
 From `scopes.txt`:
 

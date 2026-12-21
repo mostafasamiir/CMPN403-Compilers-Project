@@ -2,6 +2,7 @@
  * Rules and quadruples are described in docs/types.md. */
 #include "semantics.h"
 #include "classes.h"
+#include "control.h"
 #include <float.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -61,13 +62,14 @@ static bool holds_value(SymbolKind kind)
 
 /* A read of `s`: mark it used and require a value for plain variables
  * and objects. Parameters and attributes always have one. Initialization
- * is tracked in source order, not per control-flow path. */
+ * checks for a for-loop update wait until the body is available. */
 static bool note_read(Symbol *s, int line)
 {
     s->used = true;
     if (type_is_error(type_of_symbol(s))) return false;
     if (s->kind == CONSTANT && !s->initialized) return false;
     if ((s->kind == VARIABLE || s->kind == OBJECT) && !s->initialized) {
+        if (defer_step_read(s, line)) return true;
         error_at(line, "%s '%s' is used before being initialized",
                  kind_word(s->kind), s->name);
         return false;
@@ -249,7 +251,7 @@ Target write_target(const char *name, int line)
 static void store_target(Target target, const char *value)
 {
     if (target.receiver) emit_field_store(target.receiver, target.place, value);
-    else emit("=", value, NULL, target.place);
+    else emit("=", value, NULL, target.place)->written = target.symbol;
 }
 
 /* target = target op rhs. A field is loaded first and stored back after. */

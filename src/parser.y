@@ -473,7 +473,7 @@ for_start
  *   }
  * ------------------------------------------------------------------- */
 switch_stmt
-    : SWITCH LPAREN expression RPAREN   { switch_begin($3); }
+    : SWITCH LPAREN expression RPAREN   { switch_begin(@3.first_line, $3); }
       LBRACE case_list RBRACE           { switch_end(); }
     ;
 
@@ -717,6 +717,8 @@ int main(int argc, char **argv)
     }
 
     int status = yyparse();
+    reset_control();
+    classes_recover();
     /* Recovery can finish parsing even when the input was invalid. */
     int failed = status || syntax_count() || semantic_count();
     print_report(stdout);

@@ -23,6 +23,7 @@ typedef struct Symbol {
     Scope *scope, *members;
     struct Symbol *owner, *class_type;
     const char *signature;
+    struct Symbol **initializes; /* null-terminated globals guaranteed by a call */
     struct Symbol *next;
 } Symbol;
 
@@ -30,6 +31,9 @@ typedef struct Quad {
     const char *op, *arg1, *arg2, *result;
     struct Quad *next;
     int branch_truth;   /* JF only: -1 false, 0 unknown, 1 true */
+    Symbol *written;    /* direct assignment */
+    const Symbol *callee;
+    Symbol **undo;      /* globals first initialized by a discarded call */
 } Quad;
 
 /* Returned pointers live until compiler_cleanup(), except discarded quads. */
@@ -39,6 +43,7 @@ Scope *current_scope(void);
 Scope *enter_scope(void);
 void leave_scope(void);
 Symbol *first_symbol(void);
+Symbol **uninitialized_symbols(bool globals_only, size_t *count);
 Symbol *find_in_scope(const Scope *scope, const char *name);
 Symbol *lookup(const char *name);
 Symbol *insert_symbol(const char *name, SymbolKind kind, const char *type, int line);
@@ -50,6 +55,8 @@ typedef struct {
 } QuadMark;
 QuadMark mark_quads(void);
 void discard_quads_since(QuadMark mark);
+void discard_between(Quad *before, Quad *after);
+void record_call(Quad *call, const Symbol *callee);
 Quad *emit(const char *op, const char *arg1, const char *arg2, const char *result);
 const char *new_temp(void);
 const char *new_label(void);

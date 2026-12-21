@@ -29,6 +29,8 @@ static struct {
     bool returned;       /* a return statement was seen */
     const Quad *entry;   /* FUNC quadruple marks the body's start */
     int errors_at_entry;
+    Symbol **unset;
+    size_t unset_count;
 } fn;
 
 /* Argument values waiting for their call. */
@@ -185,7 +187,7 @@ static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, i
     if (f->kind != CONSTRUCTOR && result.kind != TYPE_VOID) place = new_temp();
     char passed_text[16];
     snprintf(passed_text, sizeof passed_text, "%d", passed);
-    emit("CALL", qualified(f), passed_text, place);
+    record_call(emit("CALL", qualified(f), passed_text, place), f);
     return (Expr){f->kind == CONSTRUCTOR ? type_of(TYPE_VOID) : result, place, NULL};
 }
 
@@ -287,6 +289,7 @@ void end_parameters(void)
                     break;
                 }
     }
+    fn.unset = uninitialized_symbols(true, &fn.unset_count);
     fn.entry = emit("FUNC", fn.name, NULL, NULL);
     for (const Symbol *s = first_symbol(); s; s = s->next)
         if (s->scope == fn.scope && s->kind == PARAMETER)
@@ -296,59 +299,24 @@ void end_parameters(void)
     use_scope_for_body();
 }
 
-/* Follow control-flow edges within the current function. The index just
- * past its last instruction represents falling through without a return.
- * Unknown conditions follow both edges, while known bools take one. */
-static size_t label_index(const Quad *const *code, size_t count, const char *name)
+/* A definition is not a call. Restore the caller's state and retain
+ * only global writes guaranteed on every normal exit from the body. */
+static void restore_globals(bool completed)
 {
-    for (size_t i = 0; i < count; ++i)
-        if (strcmp(code[i]->op, "LABEL") == 0 && strcmp(code[i]->result, name) == 0)
-            return i;
-    return count;
-}
-
-static bool can_fall_through(const Quad *entry)
-{
-    size_t count = 0;
-    for (const Quad *q = entry->next; q; q = q->next) ++count;
-    const Quad **code = calloc(count + 1, sizeof *code);
-    bool *visited = calloc(count + 1, sizeof *visited);
-    size_t *pending = calloc(count + 1, sizeof *pending);
-    if (!code || !visited || !pending) {
-        fputs("Out of memory\n", stderr);
-        exit(EXIT_FAILURE);
+    size_t n = 0;
+    for (size_t i = 0; i < fn.unset_count; ++i) {
+        Symbol *s = fn.unset[i];
+        if (completed && fn.symbol && s->initialized
+            && !reaches_exit(fn.entry, s, NULL))
+            fn.unset[n++] = s;
+        s->initialized = false;
     }
-    size_t i = 0;
-    for (const Quad *q = entry->next; q; q = q->next) code[i++] = q;
-    size_t size = 1;
-    pending[0] = 0;
-    visited[0] = true;
-    while (size) {
-        i = pending[--size];
-        if (i == count) break;
-        const Quad *q = code[i];
-        if (strcmp(q->op, "RETURN") == 0) continue;
-        bool jump = strcmp(q->op, "JMP") == 0;
-        bool conditional = strcmp(q->op, "JF") == 0;
-        bool take_branch = jump || (conditional && q->branch_truth != 1);
-        bool take_next = !jump && (!conditional || q->branch_truth != -1);
-        if (take_branch) {
-            size_t target = label_index(code, count, q->result);
-            if (!visited[target]) {
-                visited[target] = true;
-                pending[size++] = target;
-            }
-        }
-        if (take_next && !visited[i + 1]) {
-            visited[i + 1] = true;
-            pending[size++] = i + 1;
-        }
-    }
-    bool falls = visited[count];
-    free(pending);
-    free(visited);
-    free(code);
-    return falls;
+    if (n) {
+        fn.unset[n] = NULL;
+        fn.symbol->initializes = fn.unset;
+    } else free(fn.unset);
+    fn.unset = NULL;
+    fn.unset_count = 0;
 }
 
 void end_function(void)
@@ -356,7 +324,7 @@ void end_function(void)
     if (!fn.constructor && fn.return_type.kind != TYPE_VOID
         && !type_is_error(fn.return_type)
         && fn.errors_at_entry == semantic_count() + syntax_count()
-        && can_fall_through(fn.entry)) {
+        && reaches_exit(fn.entry, NULL, NULL)) {
         if (fn.returned)
             error_at(fn.line, "function '%s' can finish without returning %s",
                      fn.display, type_name(fn.return_type));
@@ -364,6 +332,7 @@ void end_function(void)
             error_at(fn.line, "function '%s' has no return statement but must return %s",
                      fn.display, type_name(fn.return_type));
     }
+    restore_globals(fn.errors_at_entry == semantic_count() + syntax_count());
     emit("ENDFUNC", fn.name, NULL, NULL);
     leave_scope();
     fn.active = false;
@@ -635,6 +604,7 @@ void emit_field_store(const char *object, const char *field, const char *value)
 
 void classes_recover(void)
 {
+    restore_globals(false);
     while (current_scope()->parent) leave_scope();
     fn.active = false;
     fn.symbol = NULL;
