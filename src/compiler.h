@@ -33,6 +33,7 @@ typedef struct Quad {
 
 /* Returned pointers live until compiler_cleanup(), except discarded quads. */
 char *save_text(const char *text);
+char *save_format(const char *format, ...);
 Scope *current_scope(void);
 Scope *enter_scope(void);
 void leave_scope(void);

@@ -392,7 +392,7 @@ Type rules:
 - `<` `<=` `>` `>=` need two numbers or two `char`s. `==` and `!=` need two numbers or two values of the same type.
 - `&&`, `||` and `!` need `bool`.
 
-The compiler tracks initialization in source order, so an assignment inside a conditional can mark a variable initialized even when that branch might never run. A failed operand suppresses follow-up type errors in the enclosing expression. See [`types.md`](types.md) and [`declarations_expressions.md`](declarations_expressions.md).
+The compiler tracks initialization in source order, so an assignment inside a conditional can mark a variable initialized even when that branch might never run. A `for` step's writes are applied after checking its body, preventing the step from incorrectly initializing variables on the first iteration. A failed operand suppresses follow-up type errors in the enclosing expression. See [`types.md`](types.md) and [`declarations_expressions.md`](declarations_expressions.md).
 
 ### Scopes and control flow
 
@@ -540,7 +540,7 @@ The golden tests for declarations and expressions cover:
 - variables written but never read (`unread`);
 - `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
-Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 45 program fixtures (11 syntax-valid, 11 syntax-invalid, 23 exact-output), three module tests and a separate recovery check. For a file-based demonstration, run the compiler on these inputs from the repository root.
+Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 46 program fixtures (11 syntax-valid, 11 syntax-invalid, 24 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. For a file-based demonstration, run the compiler on these inputs from the repository root.
 
 | Input | Syntax errors | Semantic errors | Exit code | What to inspect |
 |---|---:|---:|---:|---|

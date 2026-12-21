@@ -34,6 +34,7 @@ typedef struct {
 typedef struct {
     Type type;
     const char *place;
+    const char *literal_text; /* known literal value, including unary minus */
 } Expr;
 
 /* Something that can be assigned to.

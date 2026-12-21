@@ -1,0 +1,16 @@
+// Loop steps do not run before the first body iteration.
+int x;
+for (int i = 0; i < 1; x = 2) { int y = x; i++; }
+int after = x;
+switch (after) { case -1: break; case -1: break; }
+function int invalid(Missing p) { return 2; }
+int n = invalid(5);
+class Box { int size; }
+Box box = new Box();
+int field = box.size;
+int aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 1;
+{ int aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 2;
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa++; }
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa++;
+int max = 2147483647;
+int overflow = 2147483648;

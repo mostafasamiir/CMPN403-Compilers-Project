@@ -52,9 +52,7 @@ static const char *plural(int n) { return n == 1 ? "" : "s"; }
 static const char *qualified(const Symbol *s)
 {
     if (!s->owner) return s->name;
-    char name[192];
-    snprintf(name, sizeof name, "%s.%s", s->owner->name, s->name);
-    return save_text(name);
+    return save_format("%s.%s", s->owner->name, s->name);
 }
 
 static const char *kind_text(const Symbol *s)
@@ -145,7 +143,7 @@ static bool arguments_match(const Symbol *f, const char *display, const Expr *ar
     for (int i = 0; i < count; ++i) {
         Type wanted = type_of_symbol(param_at(f, i));
         if (type_is_error(args[i].type) || type_is_error(wanted)) {
-            if (type_is_error(args[i].type)) ok = false;
+            ok = false;
             continue;
         }
         if (report) {
@@ -178,7 +176,7 @@ static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, i
     char passed_text[16];
     snprintf(passed_text, sizeof passed_text, "%d", passed);
     emit("CALL", qualified(f), passed_text, place);
-    return (Expr){f->kind == CONSTRUCTOR ? type_of(TYPE_VOID) : result, place};
+    return (Expr){f->kind == CONSTRUCTOR ? type_of(TYPE_VOID) : result, place, NULL};
 }
 
 /* ---- Functions -------------------------------------------------- */
@@ -465,7 +463,7 @@ Expr new_object(const char *name, int count, int line)
             const char *object = new_temp();
             emit("NEW", name, NULL, object);
             if (chosen) emit_call(chosen, object, args, count);
-            result = (Expr){type_of_class(c), object};
+            result = (Expr){type_of_class(c), object, NULL};
         }
     }
     arg_discard(count);
@@ -479,7 +477,7 @@ Expr this_expr(int line)
         return failed_expr();
     }
     if (!current_class) return failed_expr();
-    return (Expr){type_of_class(current_class), "this"};
+    return (Expr){type_of_class(current_class), "this", NULL};
 }
 
 FieldRef resolve_field(Expr receiver, const char *name, int line)
@@ -504,18 +502,17 @@ FieldRef resolve_field(Expr receiver, const char *name, int line)
         error_at(line, "'%s' is a method of class '%s'; call it with ()", name, cls);
         return ref;
     }
-    char place[192];
-    snprintf(place, sizeof place, "%s.%s", cls, name);
     ref.field = f;
-    ref.place = save_text(place);
+    ref.place = qualified(f);
     ref.type = type_of_symbol(f);
     return ref;
 }
 
 Expr field_load(FieldRef field)
 {
-    if (!field.field) return failed_expr();
-    return (Expr){field.type, emit_field_load(field.receiver.place, field.place)};
+    if (!field.field || type_is_error(field.type)) return failed_expr();
+    field.field->used = true;
+    return (Expr){field.type, emit_field_load(field.receiver.place, field.place), NULL};
 }
 
 Target field_target(FieldRef field, int line)

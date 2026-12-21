@@ -48,9 +48,7 @@ const char *symbol_place(const Symbol *s)
 {
     for (const Symbol *t = first_symbol(); t && t != s; t = t->next)
         if (strcmp(t->name, s->name) == 0) {
-            char place[96];
-            snprintf(place, sizeof place, "%s#%u", s->name, s->id);
-            return save_text(place);
+            return save_format("%s#%u", s->name, s->id);
         }
     return s->name;
 }
@@ -113,8 +111,8 @@ bool declare_variable(const char *name, Type type, bool is_constant,
 
 /* ---- Operands --------------------------------------------------- */
 
-Expr literal(TypeKind kind, const char *text) { return (Expr){type_of(kind), text}; }
-Expr failed_expr(void) { return (Expr){type_error(), NULL}; }
+Expr literal(TypeKind kind, const char *text) { return (Expr){type_of(kind), text, text}; }
+Expr failed_expr(void) { return (Expr){type_error(), NULL, NULL}; }
 
 Expr int_literal(long value)
 {
@@ -148,7 +146,7 @@ Expr read_variable(const char *name, int line)
         return failed_expr();
     }
     if (!note_read(s, line)) return failed_expr();
-    return (Expr){type_of_symbol(s), symbol_place(s)};
+    return (Expr){type_of_symbol(s), symbol_place(s), NULL};
 }
 
 /* ---- Operators -------------------------------------------------- */
@@ -164,7 +162,7 @@ Expr binary_expr(int line, const char *op, Expr left, Expr right)
         left = convert_to(left, right.type);
     const char *temp = new_temp();
     emit(op, left.place, right.place, temp);
-    return (Expr){t, temp};
+    return (Expr){t, temp, NULL};
 }
 
 Expr unary_expr(int line, const char *op, Expr operand)
@@ -173,7 +171,11 @@ Expr unary_expr(int line, const char *op, Expr operand)
     if (type_is_error(t)) return failed_expr();
     const char *temp = new_temp();
     emit(strcmp(op, "-") == 0 ? "NEG" : "NOT", operand.place, NULL, temp);
-    return (Expr){t, temp};
+    const char *text = NULL;
+    if (operand.literal_text && strcmp(op, "-") == 0)
+        text = operand.literal_text[0] == '-'
+            ? operand.literal_text + 1 : save_format("-%s", operand.literal_text);
+    return (Expr){t, temp, text};
 }
 
 /* Literals are converted too, as in unoptimized intermediate code
@@ -185,7 +187,7 @@ Expr convert_to(Expr value, Type target)
         return value;
     const char *temp = new_temp();
     emit("INTTOFLOAT", value.place, NULL, temp);
-    return (Expr){target, temp};
+    return (Expr){target, temp, value.literal_text};
 }
 
 /* ---- Assignments ------------------------------------------------ */

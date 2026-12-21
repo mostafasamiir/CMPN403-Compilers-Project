@@ -13,8 +13,6 @@
 
 typedef enum { BLOCK, IF, LOOP, SWITCH } Kind;
 
-#define MAX_CASES 100
-
 typedef struct Construct {
     Kind kind;
     bool opened_scope;   /* BLOCK and for: did it enter a new scope?   */
@@ -26,8 +24,11 @@ typedef struct Construct {
     Expr value;          /* SWITCH: the value being tested             */
     int labels;          /* SWITCH: case/default labels seen so far    */
     bool has_default;    /* SWITCH: a `default:` was seen              */
-    const char *cases[MAX_CASES];  /* SWITCH: case values seen         */
-    int case_count;
+    Expr *cases;         /* SWITCH: case values seen */
+    size_t case_count, case_capacity;
+    Symbol **step_writes; /* for: initially unset symbols written by the step */
+    size_t step_write_count;
+    bool reading_step;
     struct Construct *outer;       /* the construct around this one   */
 } Construct;
 
@@ -51,8 +52,13 @@ static void pop(void)
 {
     Construct *c = top;
     if (!c) return;
+    if (c->reading_step)
+        for (size_t i = 0; i < c->step_write_count; ++i)
+            c->step_writes[i]->initialized = false;
     if (c->opened_scope) leave_scope();
     top = c->outer;
+    free(c->cases);
+    free(c->step_writes);
     free(c);
 }
 
@@ -224,16 +230,45 @@ void for_step(int line, Expr cond)
     emit("JF", cond.place, NULL, top->end);
     jump(top->body);
     label(top->step);
+    top->reading_step = true;
+    /* The parser reads the step ahead of the body. Remember which
+     * symbols are unset so those writes cannot affect the first iteration. */
+    size_t count = 0;
+    for (Symbol *s = first_symbol(); s; s = s->next)
+        if (!s->initialized) ++count;
+    if (count) {
+        top->step_writes = calloc(count, sizeof *top->step_writes);
+        if (!top->step_writes) {
+            fputs("Out of memory\n", stderr);
+            exit(EXIT_FAILURE);
+        }
+        for (Symbol *s = first_symbol(); s; s = s->next)
+            if (!s->initialized) top->step_writes[top->step_write_count++] = s;
+    }
 }
 
 void for_body(void)
 {
+    size_t writes = 0;
+    for (size_t i = 0; i < top->step_write_count; ++i) {
+        Symbol *s = top->step_writes[i];
+        if (s->initialized) {
+            s->initialized = false;
+            top->step_writes[writes++] = s;
+        }
+    }
+    top->step_write_count = writes;
+    top->reading_step = false;
     jump(top->start);
     label(top->body);
 }
 
 void for_end(void)
 {
+    /* Apply the step's writes after checking the body, following the
+     * existing source-order policy for code after the completed loop. */
+    for (size_t i = 0; i < top->step_write_count; ++i)
+        top->step_writes[i]->initialized = true;
     jump(top->step);
     label(top->end);
     pop();
@@ -284,6 +319,16 @@ static void new_case_body(void)
 
 void case_begin(void) { new_case_body(); }
 
+static bool same_case(Expr a, Expr b)
+{
+    if (a.literal_text && b.literal_text
+        && type_is_numeric(a.type) && type_is_numeric(b.type))
+        return strtod(a.literal_text, NULL) == strtod(b.literal_text, NULL);
+    const char *left = a.literal_text ? a.literal_text : a.place;
+    const char *right = b.literal_text ? b.literal_text : b.place;
+    return left && right && strcmp(left, right) == 0;
+}
+
 void case_test(int line, Expr value)
 {
     Construct *c = top;
@@ -293,15 +338,27 @@ void case_test(int line, Expr value)
         semantic_error(line, "'case' after 'default' can never be reached; put 'default' last");
     }
     /* Bonus: the same case value twice. */
-    for (int i = 0; i < c->case_count; i++) {
-        if (value.place && strcmp(c->cases[i], value.place) == 0) {
-            snprintf(message, sizeof message, "duplicate case value %s", value.place);
+    for (size_t i = 0; i < c->case_count; i++) {
+        if (same_case(c->cases[i], value)) {
+            snprintf(message, sizeof message, "duplicate case value %s",
+                     value.literal_text ? value.literal_text : value.place);
             semantic_error(line, message);
             break;
         }
     }
-    if (value.place && c->case_count < MAX_CASES)
-        c->cases[c->case_count++] = value.place;
+    if (value.place) {
+        if (c->case_count == c->case_capacity) {
+            size_t capacity = c->case_capacity ? c->case_capacity * 2 : 16;
+            Expr *grown = realloc(c->cases, capacity * sizeof *grown);
+            if (!grown) {
+                fputs("Out of memory\n", stderr);
+                exit(EXIT_FAILURE);
+            }
+            c->cases = grown;
+            c->case_capacity = capacity;
+        }
+        c->cases[c->case_count++] = value;
+    }
 
     Expr equal = binary_expr(line, "==", c->value, value);
     c->next = new_label();
