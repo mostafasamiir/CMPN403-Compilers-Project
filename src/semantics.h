@@ -31,9 +31,8 @@ Expr literal(TypeKind kind, const char *text);
 Expr int_literal(long value);
 Expr float_literal(double value);
 Expr read_variable(const char *name, int line);
-/* Placeholder for rules whose actions belong to another section and are
- * not written yet: a silent TYPE_ERROR, so no follow-up errors appear. */
-Expr unresolved(void);
+/* Return TYPE_ERROR after a diagnostic, with no usable operand. */
+Expr failed_expr(void);
 
 /* Operators: check the types, then emit into a new temporary.
  *   binary  (op, left, right, $tN)     op is the source text: + < && ...

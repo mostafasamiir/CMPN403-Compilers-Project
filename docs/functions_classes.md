@@ -235,7 +235,7 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 | `return` outside a function | `return 3;` at top level | `'return' is only allowed inside a function` |
 | Using the result of a function with no type | `int v = nothing();` | `type mismatch in initializer of 'v': expected int, got void` |
 
-A call, member access or object creation that fails gives one error and then has an error type, so an enclosing expression stays silent (Mostafa's `unresolved()` rule). A receiver that already failed produces no second message.
+A call, member access or object creation that fails returns an error-typed expression with no operand. An enclosing operator suppresses follow-up type errors. A failed initializer or assignment leaves the destination's initialization flag unchanged. Reading that still-uninitialized destination later produces the usual initialization diagnostic. Returning a void call from a typed function is diagnosed as a return type mismatch, and accessing a field on a void call is an invalid receiver error. The `integration_errors` golden test covers these cases.
 
 ### Quadruples
 

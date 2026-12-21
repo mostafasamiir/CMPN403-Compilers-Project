@@ -34,35 +34,37 @@ Agree on forward references, shadowing, what counts as a read, initialization ac
 
 ### Adam • Lexer, shared storage and diagnostics
 
-- [ ] Pass token values and line information safely from Flex to Bison. Handle input files, initialization, cleanup and the final display of syntax errors, semantic errors, quadruples and the symbol table.
-- [ ] Implement the generic scope and symbol operations above. Store name, kind, type, scope, declaration line, initialization and usage flags, plus links to owner, signature or member scope as applicable. Support variables, constants, functions, parameters, classes, attributes, methods and objects. Keep closed scopes printable and exclude them from ordinary lookup.
-- [ ] Implement the quadruple list, temporary and label generators, and output formatting. Test insertion order, uniqueness and retained symbols independently of parser actions.
-- [ ] Implement line-numbered syntax diagnostics and recovery at a safe top-level boundary. Coordinate with Amira on nested recovery. Check two independent errors and a valid statement after an error. Avoid repeated reports or infinite recovery at end of file.
-- [ ] Update `Makefile`, `build.bat` and test runners. Document tools, build instructions and all tokens with descriptions using `docs/tokens.md`. Identify the class-related subset with Ali.
+- [x] Pass token values and line information safely from Flex to Bison. Handle input files, initialization, cleanup and the final display of syntax errors, semantic errors, quadruples and the symbol table.
+- [x] Implement the generic scope and symbol operations above. Store name, kind, type, scope, declaration line, initialization and usage flags, plus links to owner, signature or member scope as applicable. Support variables, constants, functions, parameters, classes, attributes, methods and objects. Keep closed scopes printable and exclude them from ordinary lookup.
+- [x] Implement the quadruple list, temporary and label generators, and output formatting. Test insertion order, uniqueness and retained symbols independently of parser actions.
+- [x] Implement line-numbered syntax diagnostics and recovery at a safe top-level boundary. Coordinate with Amira on nested recovery. Check two independent errors and a valid statement after an error. Avoid repeated reports or infinite recovery at end of file.
+- [x] Update `Makefile`, `build.bat` and test runners. Document tools, build instructions and all tokens with descriptions using `docs/tokens.md`. Identify the class-related subset with Ali.
 
 ### Mostafa • Declarations, types and expressions
 
-- [ ] Own `program`, `top_item`, declarations, `lvalue`, assignments, expressions and `primary`. Wire Adam's top-level recovery into your rules. Register variables, constants and object variables. Use Ali's class lookup for named types.
-- [ ] Detect same-scope variable conflicts, improper type use, reads before initialization and unused variables. Track reads separately from writes and check retained entries at the end. Cover nested names and object variables.
-- [ ] Check initializers, arithmetic, comparisons, logical and unary operators, simple and compound assignments and updates. Emit corresponding quadruples in precedence order. Reuse the same compatibility check for field initializers and writes. Ask Ali to emit field loads/stores.
-- [ ] Test every primitive type, incompatible operands, repeated declarations, initialized but unread variables and mixed expressions. Verify the exact operation order for `x = a + b * c`.
-- [ ] Write the project overview and declaration/expression operation reference. Assemble the team's completed sections into the single submission document.
+- [x] Own `program`, `top_item`, declarations, `lvalue`, assignments, expressions and `primary`. Wire Adam's top-level recovery into your rules. Register variables, constants and object variables. Use Ali's class lookup for named types.
+- [x] Detect same-scope variable conflicts, improper type use, reads before initialization and unused variables. Track reads separately from writes and check retained entries at the end. Cover nested names and object variables.
+- [x] Check initializers, arithmetic, comparisons, logical and unary operators, simple and compound assignments and updates. Emit corresponding quadruples in precedence order. Reuse the same compatibility check for field initializers and writes. Ask Ali to emit field loads/stores.
+- [x] Test every primitive type, incompatible operands, repeated declarations, initialized but unread variables and mixed expressions. Verify the exact operation order for `x = a + b * c`.
+- [x] Write the project overview and declaration/expression operation reference. Assemble the team's completed sections into the single submission document.
 
 ### Amira • Scopes, recovery inside blocks and control flow
 
-- [ ] Own statements, declaration lists, blocks and control-flow rules. Enter and exit scopes at the correct grammar positions. Test declarations at block start, shadowing, sibling isolation and restoration of the outer binding.
-- [ ] Emit branches, labels and jumps for if/else, while, repeat-until, for and switch, including cases and default. Route break and continue to the appropriate enclosing construct. Test nested targets and the for-loop update path.
-- [ ] Use Adam's diagnostics to recover at safe statement or block boundaries. Restore scope and control-flow state on discarded constructs. Test a malformed nested block followed by a valid outer statement.
-- [ ] Document scope behavior and each control-flow operation. Maintain a combined example exercising declarations, nested control flow and a method call using fixtures supplied by Mostafa and Ali.
+- [x] Own statements, declaration lists, blocks and control-flow rules. Enter and exit scopes at the correct grammar positions. Test declarations at block start, shadowing, sibling isolation and restoration of the outer binding.
+- [x] Emit branches, labels and jumps for if/else, while, repeat-until, for and switch, including cases and default. Route break and continue to the appropriate enclosing construct. Test nested targets and the for-loop update path.
+- [x] Use Adam's diagnostics to recover at safe statement or block boundaries. Restore scope and control-flow state on discarded constructs. Test a malformed nested block followed by a valid outer statement.
+- [x] Document scope behavior and each control-flow operation. Maintain a combined example exercising declarations, nested control flow and a method call using fixtures supplied by Mostafa and Ali.
 
 ### Ali • Functions, classes and objects
 
-- [ ] Own function declarations, parameters, return statements, calls, argument lists, classes, members, object creation, member access and method calls. Register signatures and member scopes. Use Amira's body hooks and Mostafa's declaration logic.
-- [ ] Detect duplicate classes in the same scope, undeclared classes or objects, missing fields or methods, incompatible field assignments and wrong method argument counts or types. Resolve members against the receiver's class, including chained access.
-- [ ] Emit function/method entry and exit, parameters, calls, returns, object instantiation and field reads/writes. Test two classes sharing a member name, valid calls and one failing case per required class check.
-- [ ] Document class declarations, attributes, methods, object declaration and instantiation, dot reads/writes and method calls. List class-related tokens with Adam and describe all function, class and object operations.
+- [x] Own function declarations, parameters, return statements, calls, argument lists, classes, members, object creation, member access and method calls. Register signatures and member scopes. Use Amira's body hooks and Mostafa's declaration logic.
+- [x] Detect duplicate classes in the same scope, undeclared classes or objects, missing fields or methods, incompatible field assignments and wrong method argument counts or types. Resolve members against the receiver's class, including chained access.
+- [x] Emit function/method entry and exit, parameters, calls, returns, object instantiation and field reads/writes. Test two classes sharing a member name, valid calls and one failing case per required class check.
+- [x] Document class declarations, attributes, methods, object declaration and instantiation, dot reads/writes and method calls. List class-related tokens with Adam and describe all function, class and object operations.
 
 ## Cross-section tests
+
+The integrated tests in `tests/phase2/golden/` cover the boundaries below. See [the report](docs/report.md#9-testing) for the test names and demonstration inputs.
 
 | Pair | Boundary and expected result |
 | --- | --- |
@@ -75,10 +77,10 @@ Agree on forward references, shadowing, what counts as a read, initialization ac
 
 ## Submission checks
 
-- [ ] **Source** — Each owner submits source and tests. Build on both supported platforms. Run all Phase I valid/invalid syntax fixtures, separating syntax acceptance from new semantic failures. Verify expected Phase II diagnostics, table entries and quadruple operands and order.
-- [ ] **File-based demonstration** — Run a valid program and separate syntax-error and semantic-error files. Check all four required outputs. Include object creation, attribute modification, a method call and class-related failures.
-- [ ] **One report** — Mostafa collects the overview, tools, every token and description, every emitted quadruple with operands and a short description, supported class/object syntax and explicit class token and operation lists. Each owner checks their entries against actual output.
-- [ ] **Team review** — Each member explains their Phase I rule or token, its Phase II action, one successful trace and one failure. Reassign a remaining test or report task if one owner is still blocked on integration.
+- [x] **Source** — Each owner submits source and tests. Build on both supported platforms. Run all Phase I valid/invalid syntax fixtures, separating syntax acceptance from new semantic failures. Verify expected Phase II diagnostics, table entries and quadruple operands and order.
+- [x] **File-based demonstration** — Run a valid program and separate syntax-error and semantic-error files. Check all four required outputs. Include object creation, attribute modification, a method call and class-related failures.
+- [x] **One report assembled** — Mostafa collects the overview, tools, every token and description, every emitted quadruple with operands and a short description, supported class/object syntax and explicit class token and operation lists. Sections are assembled in [the report](docs/report.md) and checked against the integrated tests.
+- [ ] **Final team review and sign-off** — Each member explains their Phase I rule or token, its Phase II action, one successful trace and one failure. Reassign a remaining test or report task if one owner is still blocked on integration.
 
 ### Bonus work only after required checks pass
 

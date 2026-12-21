@@ -8,7 +8,7 @@
 
 static Expr value(TypeKind kind, const char *place)
 {
-    return (Expr){type_of(kind), place, false};
+    return (Expr){type_of(kind), place};
 }
 
 static const Quad *quad_at(int index)
@@ -97,7 +97,7 @@ int main(void)
     assert(semantic_count() == ++errors);                      /* no function */
 
     /* A receiver that already failed is silent. */
-    Expr failed = unresolved();
+    Expr failed = failed_expr();
     assert(!resolve_field(failed, "size", 10).field);
     assert(type_is_error(call_method(failed, "grow", 0, 10).type));
     assert(semantic_count() == errors);

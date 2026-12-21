@@ -38,11 +38,13 @@ Project/
 │   ├── compiler.c, compiler.h  # Phase II storage, diagnostics and reporting
 │   ├── types.c, types.h     # Phase II types and type checks
 │   ├── semantics.c, semantics.h  # Phase II declarations, expressions, assignments
+│   ├── control.c, control.h # Phase II scopes, jumps and control-flow checks
+│   ├── classes.c, classes.h # Phase II functions, classes, objects and members
 │   └── parser.y             # Yacc: grammar + main()
 ├── tests/
 │   ├── valid/               # programs with NO syntax errors (Phase I fixtures)
 │   ├── invalid/             # programs that MUST produce syntax errors
-│   └── phase2/              # Phase II module tests (infrastructure, types)
+│   └── phase2/              # Phase II module tests (infrastructure, types, classes)
 │       └── golden/          # programs + exact expected output (NAME.expected)
 ├── docs/
 │   ├── language_spec.md              # language syntax
@@ -56,6 +58,7 @@ Project/
 ├── build.bat                # build (Windows)
 ├── run_tests.bat            # run every test (Windows)
 ├── WORKLOAD.md              # task division (pick your role!)
+├── WORKLOAD_PHASE2.md       # Phase II responsibilities and submission checklist
 └── README.md
 ```
 
@@ -192,6 +195,9 @@ In PowerShell, see it with `$LASTEXITCODE`; in bash, with `echo $?`.
 | `tests/phase2/golden/semantic_errors.txt` | Duplicate declarations, incompatible types, invalid reads and writes to constants |
 | `tests/phase2/recovery.txt` | Several syntax errors reported in one run |
 | `tests/phase2/golden/conversions.txt` | `int` to `float` conversion quadruples |
+| `tests/phase2/golden/combined.txt` | Integrated declarations, control flow and method calls |
+| `tests/phase2/golden/classes.txt` | Object creation, attribute writes, methods and chained access |
+| `tests/phase2/golden/integration_errors.txt` | Failed calls, invalid returns and uninitialized objects |
 
 **Save the output to a file.** On Linux:
 
@@ -219,13 +225,13 @@ Both build what they need first, then run the same checks:
 
 | Tests | Where | Passes when |
 |---|---|---|
-| Module tests for the shared storage and the type rules | `tests/phase2/*.c` | every check passes |
+| Module tests for shared storage, type rules and classes | `tests/phase2/*.c` | every check passes |
 | Error recovery | `tests/phase2/recovery.txt` | all three syntax errors are reported, with their lines |
 | Valid Phase I programs | `tests/valid/` | no syntax errors (these older files do report semantic errors) |
 | Invalid programs | `tests/invalid/` | the compiler exits with code 1 |
 | Exact-output tests | `tests/phase2/golden/` | output and exit code match `NAME.expected` exactly |
 
-Both runners exit with code 0 on success. Windows currently ends with `Passed: 30  Failed: 0`. That total counts the valid, invalid and exact-output programs. The two module tests and the recovery check run separately before the count starts. Linux prints individual results and stops on failure.
+Both runners exit with code 0 on success. Windows currently ends with `Passed: 45  Failed: 0`. That total counts 11 valid syntax fixtures, 11 invalid syntax fixtures and 23 exact-output programs. The three module tests and the recovery check run separately, for 49 checks overall. Linux prints individual results and stops on failure.
 
 **Linux tests from Windows.** With WSL and the Linux tools installed, run this from the project folder in PowerShell:
 
@@ -264,9 +270,10 @@ On success, `diff` is silent and `fc.exe` reports no differences. The Bash compa
 **Module tests alone.**
 
 ```bash
-make infrastructure_test types_test
+make infrastructure_test types_test classes_test
 ./infrastructure_test
 ./types_test
+./classes_test
 ```
 
 On Windows, run `.\run_tests.bat` once to build the test executables. To rerun just the modules without rebuilding, use the following commands.
@@ -274,9 +281,10 @@ On Windows, run `.\run_tests.bat` once to build the test executables. To rerun j
 ```powershell
 .\infrastructure_test.exe
 .\types_test.exe
+.\classes_test.exe
 ```
 
-Both modules deliberately trigger semantic errors to test diagnostics. Look for a final `PASS (...)` line and exit code 0 from each executable.
+The modules deliberately trigger semantic errors to test diagnostics. Look for a final `PASS (...)` line and exit code 0 from each executable.
 
 ### 5. Add an exact-output test
 
@@ -299,7 +307,7 @@ make clean
 ```
 
 ```powershell
-Remove-Item compiler.exe, infrastructure_test.exe, types_test.exe, src\parser.tab.c, src\parser.tab.h, src\lex.yy.c -ErrorAction SilentlyContinue
+Remove-Item compiler.exe, infrastructure_test.exe, types_test.exe, classes_test.exe, src\parser.tab.c, src\parser.tab.h, src\lex.yy.c -ErrorAction SilentlyContinue
 ```
 
 All of these files are git-ignored, so they're never committed either way.
@@ -325,7 +333,7 @@ All of these files are git-ignored, so they're never committed either way.
 4. Write only inside **your section** of `parser.y`. The sections are marked with comments.
 5. Before opening a PR:
    - the project builds with **no new shift/reduce or reduce/reduce conflicts**
-   - all of `tests/valid/` passes and all of `tests/invalid/` fails as expected
+   - the full Phase II test suite passes, including syntax acceptance for `tests/valid/` and rejection of `tests/invalid/`
 6. The Integration owner (Member 1) reviews and merges into `main`.
 
 ## Team

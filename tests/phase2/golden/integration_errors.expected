@@ -1,0 +1,53 @@
+line 3: semantic error: type mismatch in return of 'wrong': expected int, got void
+line 5: semantic error: undeclared function 'missing'
+line 6: semantic error: variable 'a' is used before being initialized
+line 8: semantic error: undeclared function 'missing'
+line 9: semantic error: variable 'c' is used before being initialized
+line 10: semantic error: undeclared class 'Missing'
+line 11: semantic error: object 'box' is used before being initialized
+line 13: semantic error: class 'Box' has no method 'missing'
+line 14: semantic error: class 'Box' has no attribute 'missing'
+line 15: semantic error: variable 'd' is used before being initialized
+line 15: semantic error: variable 'e' is used before being initialized
+line 16: semantic error: undeclared class 'Missing'
+line 20: semantic error: cannot access member 'size' of a value of type void
+line 6: warning: variable 'b' is declared but never used
+line 15: warning: variable 'f' is declared but never used
+line 20: warning: variable 'invalid' is declared but never used
+Syntax errors: 0
+Semantic errors: 13
+Quadruples (incomplete)
+(FUNC, nothing, -, -)
+(ENDFUNC, nothing, -, -)
+(FUNC, wrong, -, -)
+(CALL, nothing, 0, -)
+(ENDFUNC, wrong, -, -)
+(CLASS, Box, -, -)
+(FUNC, Box.get, -, -)
+(GETFIELD, this, Box.size, $t1)
+(RETURN, $t1, -, -)
+(ENDFUNC, Box.get, -, -)
+(ENDCLASS, Box, -, -)
+(NEW, Box, -, $t2)
+(=, $t2, -, good)
+(SETFIELD, good, Box.size, 3)
+(PARAM, good, -, -)
+(CALL, Box.get, 1, $t3)
+(=, $t3, -, c)
+(+, c, 1, c)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 nothing function - 0 2 1 0 0 1 ()
+2 wrong function int 0 3 1 0 0 2 ()
+3 Box class - 0 4 1 0 0 3 -
+4 size attribute int 3 4 1 0 3 0 -
+5 get method int 3 4 1 0 3 4 ()
+6 a variable int 0 5 0 1 0 0 -
+7 b variable int 0 6 0 0 0 0 -
+8 c variable int 0 7 1 1 0 0 -
+9 box object Box 0 10 0 1 0 0 -
+10 good object Box 0 12 1 1 0 0 -
+11 d variable int 0 13 0 1 0 0 -
+12 e variable int 0 14 0 1 0 0 -
+13 f variable int 0 15 0 0 0 0 -
+14 invalid variable int 0 20 0 0 0 0 -
