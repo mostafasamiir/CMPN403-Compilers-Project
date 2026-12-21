@@ -120,6 +120,8 @@ typedef struct {
 
 typedef struct {
     const Quad *quad;
+    const char *predicate;
+    bool inverted;
     size_t target;
     bool next, visited;
 } Node;
@@ -128,6 +130,7 @@ typedef struct {
     Node *nodes;
     size_t *pending;
     size_t count;
+    const Quad *instance;
 } Flow;
 
 static int compare_labels(const void *a, const void *b)
@@ -157,12 +160,31 @@ static Flow build_flow(const Quad *entry, const char *step, bool include_returns
     for (size_t i = 0; i < count; ++i) {
         const Quad *q = nodes[i].quad;
         nodes[i].target = count + 1; /* no branch */
+        /* A declaration between a top-level write and read is skipped
+         * at runtime. A function's own analysis starts after FUNC. */
+        const char *end = !strcmp(q->op, "FUNC") ? "ENDFUNC"
+            : !strcmp(q->op, "CLASS") ? "ENDCLASS" : NULL;
+        if (end) {
+            size_t j = i + 1;
+            while (j < count && strcmp(nodes[j].quad->op, end)) ++j;
+            if (j < count) nodes[i].target = j + 1;
+            continue;
+        }
         if (strcmp(q->op, "RETURN") == 0) {
             if (include_returns) nodes[i].target = count;
             continue;
         }
         bool jump = strcmp(q->op, "JMP") == 0;
         bool conditional = strcmp(q->op, "JF") == 0;
+        if (conditional && q->arg1 && !q->branch_truth) {
+            const char *operand = q->arg1;
+            if (i && !strcmp(nodes[i-1].quad->op, "NOT")
+                && !strcmp(nodes[i-1].quad->result, operand)) {
+                operand = nodes[i-1].quad->arg1;
+                nodes[i].inverted = true;
+            }
+            if (operand && operand[0] != '$') nodes[i].predicate = operand;
+        }
         nodes[i].next = !jump && (!conditional || q->branch_truth != -1);
         if (jump || (conditional && q->branch_truth != 1)) {
             Label key = {q->result, 0};
@@ -173,7 +195,7 @@ static Flow build_flow(const Quad *entry, const char *step, bool include_returns
         }
     }
     free(labels);
-    return (Flow){nodes, pending, count};
+    return (Flow){nodes, pending, count, NULL};
 }
 
 static void free_flow(Flow flow)
@@ -182,8 +204,14 @@ static void free_flow(Flow flow)
     free(flow.nodes);
 }
 
-static bool writes(const Quad *q, const Symbol *symbol)
+static bool writes(const Quad *q, const Symbol *symbol, const Quad *instance)
 {
+    if (symbol->kind == ATTRIBUTE) {
+        if (q->instance != instance) return false;
+        if (q->callee && q->callee->fields)
+            for (Symbol **p = q->callee->fields; *p; ++p)
+                if (*p == symbol) return true;
+    }
     if (q->written == symbol) return true;
     if (q->callee && q->callee->initializes)
         for (Symbol **p = q->callee->initializes; *p; ++p)
@@ -191,7 +219,7 @@ static bool writes(const Quad *q, const Symbol *symbol)
     return false;
 }
 
-static bool reaches(Flow flow, const Symbol *without_write)
+static bool follow(Flow flow, const Symbol *without_write, const char *predicate, bool truth)
 {
     Node *nodes = flow.nodes;
     for (size_t i = 0; i <= flow.count; ++i) nodes[i].visited = false;
@@ -201,18 +229,57 @@ static bool reaches(Flow flow, const Symbol *without_write)
     while (size) {
         size_t i = flow.pending[--size];
         if (i == flow.count) return true;
-        if (without_write && writes(nodes[i].quad, without_write)) continue;
+        if (without_write && writes(nodes[i].quad, without_write, flow.instance)) continue;
+        bool fixed = predicate && nodes[i].predicate && !strcmp(nodes[i].predicate, predicate);
+        bool condition = truth != nodes[i].inverted;
         size_t target = nodes[i].target;
-        if (target <= flow.count && !nodes[target].visited) {
+        if ((!fixed || !condition) && target <= flow.count && !nodes[target].visited) {
             nodes[target].visited = true;
             flow.pending[size++] = target;
         }
-        if (nodes[i].next && !nodes[i + 1].visited) {
+        if ((!fixed || condition) && nodes[i].next && !nodes[i + 1].visited) {
             nodes[i + 1].visited = true;
             flow.pending[size++] = i + 1;
         }
     }
     return false;
+}
+
+/* A repeated Boolean test has the same value until a write or a call
+ * could change it. Check both valuations before accepting a path. */
+static bool reaches(Flow flow, const Symbol *without_write)
+{
+    if (!follow(flow, without_write, NULL, false)) return false;
+    for (size_t i = 0; i < flow.count; ++i) {
+        const char *name = flow.nodes[i].predicate;
+        if (!name) continue;
+        size_t uses = 0;
+        bool stable = true;
+        for (size_t j = 0; j < flow.count; ++j) {
+            Node *n = &flow.nodes[j];
+            const Quad *q = n->quad;
+            if (n->predicate && !strcmp(n->predicate, name)) {
+                if (j < i) { stable = false; break; }
+                ++uses;
+            }
+            if (q->callee || !strcmp(q->op, "SETFIELD") || (q->result && !strcmp(q->result, name))) {
+                stable = false;
+                break;
+            }
+        }
+        if (stable && uses > 1 && !follow(flow, without_write, name, false)
+            && !follow(flow, without_write, name, true)) return false;
+    }
+    return true;
+}
+
+bool binding_written(const Quad *entry, const Quad *instance, const Symbol *field, bool include_returns)
+{
+    Flow flow = build_flow(entry, NULL, include_returns);
+    flow.instance = instance;
+    bool written = reaches(flow, NULL) && !reaches(flow, field);
+    free_flow(flow);
+    return written;
 }
 
 bool can_fall_through(const Quad *entry)

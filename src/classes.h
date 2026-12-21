@@ -19,6 +19,7 @@ typedef struct {
     Symbol *field;       /* the attribute entry, NULL after an error   */
     const char *place;   /* "Class.name", the field as quadruples show */
     Type type;           /* the attribute's type                       */
+    int line;
 } FieldRef;
 
 /* ---- Functions and methods -------------------------------------- */
@@ -49,6 +50,9 @@ void return_nothing(int line);
  * as soon as it is reduced. The call that follows takes the last `count`
  * of them. arg_discard drops them when no call consumes them. */
 void arg_push(Expr argument);
+bool require_global(Symbol *symbol);
+bool check_field_read(const char *receiver, Symbol *field, int line);
+const Quad *instance_of(const char *place);
 
 /* f(args): check the function and the arguments, then emit one (PARAM, arg)
  * per argument followed by (CALL, f, count, result). The result is the

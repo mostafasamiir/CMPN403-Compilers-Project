@@ -24,6 +24,8 @@ typedef struct Symbol {
     struct Symbol *owner, *class_type;
     const char *signature;
     struct Symbol **initializes; /* null-terminated globals guaranteed by a call */
+    struct Symbol **requires, **fields, **reads;
+    bool prototype, has_default;
     struct Symbol *next;
 } Symbol;
 
@@ -33,6 +35,7 @@ typedef struct Quad {
     int branch_truth;   /* JF only: -1 false, 0 unknown, 1 true */
     Symbol *written;    /* direct assignment */
     const Symbol *callee;
+    const struct Quad *instance; /* NEW instruction identifying a known receiver */
     Symbol **undo;      /* globals first initialized by a discarded call */
 } Quad;
 
@@ -43,6 +46,10 @@ Scope *current_scope(void);
 Scope *enter_scope(void);
 void leave_scope(void);
 Symbol *first_symbol(void);
+Symbol *first_prototype(void);
+extern bool collecting;
+void finish_collection(void);
+void add_binding(Symbol ***list, Symbol *symbol);
 Symbol **uninitialized_symbols(bool globals_only, size_t *count);
 Symbol *find_in_scope(const Scope *scope, const char *name);
 Symbol *lookup(const char *name);

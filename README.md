@@ -234,7 +234,7 @@ Both build what they need first, then run the same checks:
 | Invalid programs | `tests/invalid/` | the compiler exits with code 1 |
 | Exact-output tests | `tests/phase2/golden/` | output and exit code match `NAME.expected` exactly |
 
-Both runners exit with code 0 on success. Windows currently ends with `Passed: 51  Failed: 0`. That total counts 11 valid syntax fixtures, 11 invalid syntax fixtures and 29 exact-output programs. The three module tests and the recovery check run separately, for 55 checks overall. Linux prints individual results and stops on failure.
+Both runners exit with code 0 on success. Windows currently ends with `Passed: 53  Failed: 0`. That total counts 11 valid syntax fixtures, 11 invalid syntax fixtures and 31 exact-output programs. The three module tests and the recovery check run separately, for 57 checks overall. Linux prints individual results and stops on failure.
 
 **Linux tests from Windows.** With WSL and the Linux tools installed, run this from the project folder in PowerShell:
 
@@ -364,7 +364,7 @@ python3 -m venv .venv
 
 The Compile button or F5 sends the editor contents directly to the compiler, including unsaved changes. Selecting a diagnostic jumps to its source line. Edits mark the old results as stale and disable diagnostic navigation and export until the source matches the compiled revision. Opening a new document clears the old results. Saving and exporting use atomic file replacement, and export protects the active source file.
 
-To test the workbench after building the compiler, run `python -m unittest gui.test_report gui.test_workbench -v` using the virtual environment's Python. The 13 tests cover report parsing, every golden fixture, Unicode source, compiler input truncation, document changes during compilation, error recovery, scope filtering, diagnostic navigation, line numbers, syntax highlighting and file save/export. The GUI tests run with Qt's offscreen platform and exercise the real compiler.
+To test the workbench after building the compiler, run `python -m unittest gui.test_report gui.test_workbench -v` using the virtual environment's Python. The 14 tests cover report parsing, every golden fixture, Unicode source, compiler input truncation, document changes during compilation, error recovery, scope filtering, diagnostic navigation, line numbers, syntax highlighting, selected-line indentation and file save/export. The GUI tests run with Qt's offscreen platform and exercise the real compiler.
 
 ## Team
 

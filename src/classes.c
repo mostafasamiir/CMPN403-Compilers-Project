@@ -15,6 +15,8 @@
 static Symbol *current_class;
 static const char *class_name;
 static bool in_class;
+static Symbol **class_unset;
+static size_t class_unset_count;
 
 /* The function, method or constructor whose body is being read. */
 static struct {
@@ -30,6 +32,7 @@ static struct {
     const Quad *entry;   /* FUNC quadruple marks the body's start */
     int errors_at_entry;
     Symbol **unset;
+    Symbol **saved_globals;
     size_t unset_count;
 } fn;
 
@@ -74,7 +77,7 @@ static int param_count(const Symbol *f)
 {
     int n = 0;
     if (f->members)
-        for (const Symbol *s = first_symbol(); s; s = s->next)
+        for (const Symbol *s = f->prototype ? first_prototype() : first_symbol(); s; s = s->next)
             if (s->scope == f->members && s->kind == PARAMETER) ++n;
     return n;
 }
@@ -82,7 +85,7 @@ static int param_count(const Symbol *f)
 static const Symbol *param_at(const Symbol *f, int index)
 {
     int n = 0;
-    for (const Symbol *s = first_symbol(); s; s = s->next)
+    for (const Symbol *s = f->prototype ? first_prototype() : first_symbol(); s; s = s->next)
         if (s->scope == f->members && s->kind == PARAMETER && n++ == index)
             return s;
     return NULL;
@@ -138,6 +141,116 @@ static void arg_discard(int count)
     argument_count -= (size_t)count;
 }
 
+/* Preserve evaluated arguments before a nested call can change a
+ * binding. Literal operands and compiler temporaries are already stable. */
+static void preserve_arguments(int count)
+{
+    for (size_t i = 0; i < argument_count - (size_t)count; ++i) {
+        Expr *arg = &arguments[i];
+        if (!arg->place || arg->literal_text || arg->place[0] == '$') continue;
+        const char *copy = new_temp();
+        emit("=", arg->place, NULL, copy);
+        arg->place = copy;
+    }
+}
+
+bool require_global(Symbol *symbol)
+{
+    /* Earlier field initializers run before later fields and the constructor. */
+    if (current_class && (!fn.active || fn.constructor) && current_class->initializes)
+        for (Symbol **p = current_class->initializes; *p; ++p)
+            if (*p == symbol) return true;
+    /* An earlier complementary guard can establish the value even
+     * when neither conditional alone initializes the binding. */
+    if (binding_written(fn.entry, NULL, symbol, false)) {
+        symbol->initialized = true;
+        return true;
+    }
+    if (symbol->scope->parent) return false;
+    Symbol *owner = fn.active ? fn.symbol : current_class;
+    if (!owner) return false;
+    add_binding(&owner->requires, symbol);
+    return true;
+}
+
+static Symbol *live_global(Symbol *s)
+{
+    Scope *root = current_scope();
+    while (root->parent) root = root->parent;
+    return s->prototype ? find_in_scope(root, s->name) : s;
+}
+
+static bool ready_to_call(const Symbol *f, int line)
+{
+    if (!f->requires) return true;
+    for (Symbol **p = f->requires; *p; ++p) {
+        Symbol *s = live_global(*p);
+        if (s && f->kind == CONSTRUCTOR && f->owner && f->owner->initializes) {
+            bool initialized = false;
+            for (Symbol **field = f->owner->initializes; *field; ++field)
+                if (*field == s) initialized = true;
+            if (initialized) continue;
+        }
+        if (s && (s->initialized || require_global(s))) continue;
+        error_at(line, "call to '%s' requires initialized global '%s'", qualified(f), (*p)->name);
+        return false;
+    }
+    return true;
+}
+
+/* NEW gives each allocation a stable identity. Plain copies retain it.
+ * Parameters and opaque results have no locally known allocation. */
+const Quad *instance_of(const char *place)
+{
+    if (!place || !strcmp(place, "this")) return NULL;
+    const Quad *instance = NULL;
+    const Quad *start = fn.entry ? fn.entry->next : first_quad();
+    for (const Quad *q = start; q; q = q->next) {
+        if (!q->result || strcmp(q->result, place)) continue;
+        if (!strcmp(q->op, "NEW")) instance = q;
+        else if (!strcmp(q->op, "=")) instance = q->instance;
+    }
+    return instance;
+}
+
+bool check_field_read(const char *receiver, Symbol *field, int line)
+{
+    if (field->kind != ATTRIBUTE || field->has_default) return true;
+    if (!receiver || !strcmp(receiver, "this")) {
+        if (fn.symbol && fn.entry && !binding_written(fn.entry, NULL, field, false)) {
+            if (fn.constructor) {
+                error_at(line, "attribute 'this.%s' is used before being initialized", field->name);
+                return false;
+            }
+            add_binding(&fn.symbol->reads, field);
+        }
+        return true;
+    }
+    const Quad *instance = instance_of(receiver);
+    if (!instance || binding_written(instance, instance, field, false)) return true;
+    error_at(line, "attribute '%s.%s' is used before being initialized", receiver, field->name);
+    return false;
+}
+
+static bool receiver_ready(const Symbol *method, const char *place, int line)
+{
+    if (!method->reads) return true;
+    for (Symbol **p = method->reads; *p; ++p)
+        if (!check_field_read(place, *p, line)) return false;
+    return true;
+}
+
+static Symbol *forward_function(const Symbol *owner, const char *name)
+{
+    for (Symbol *s = first_prototype(); s; s = s->next) {
+        if (!s->signature || strcmp(s->name, name)) continue;
+        if (!owner && s->kind == FUNCTION_SYMBOL) return s;
+        if (owner && s->kind == METHOD && s->owner && !strcmp(owner->name, s->owner->name))
+            return s;
+    }
+    return NULL;
+}
+
 /* Does the callee accept these arguments? With `report` set, every wrong
  * argument gets one diagnostic. An argument that already failed is skipped
  * silently, but still makes the call fail. */
@@ -173,6 +286,7 @@ static bool arguments_match(const Symbol *f, const char *display, const Expr *ar
  * checks. `receiver` is the object of a method or constructor call. */
 static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, int count)
 {
+    preserve_arguments(count);
     int passed = count;
     if (receiver) {
         emit("PARAM", receiver, NULL, NULL);
@@ -187,7 +301,10 @@ static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, i
     if (f->kind != CONSTRUCTOR && result.kind != TYPE_VOID) place = new_temp();
     char passed_text[16];
     snprintf(passed_text, sizeof passed_text, "%d", passed);
-    record_call(emit("CALL", qualified(f), passed_text, place), f);
+    const Quad *instance = instance_of(receiver);
+    Quad *call = emit("CALL", qualified(f), passed_text, place);
+    call->instance = instance;
+    record_call(call, f);
     return (Expr){f->kind == CONSTRUCTOR ? type_of(TYPE_VOID) : result, place, NULL};
 }
 
@@ -232,6 +349,7 @@ void begin_function(const char *name, Type return_type, int line)
 
 void begin_constructor(const char *name, int line)
 {
+    fn.errors_at_entry = semantic_count() + syntax_count();
     fn.active = true;
     fn.constructor = true;
     fn.symbol = NULL;
@@ -289,6 +407,13 @@ void end_parameters(void)
                     break;
                 }
     }
+    /* A forward call can precede the assignments visible here. Infer
+     * requirements independently of the definition's position. */
+    for (Symbol *s = first_symbol(); s; s = s->next)
+        if (!s->scope->parent && (s->kind == VARIABLE || s->kind == OBJECT) && s->initialized) {
+            add_binding(&fn.saved_globals, s);
+            s->initialized = false;
+        }
     fn.unset = uninitialized_symbols(true, &fn.unset_count);
     fn.entry = emit("FUNC", fn.name, NULL, NULL);
     for (const Symbol *s = first_symbol(); s; s = s->next)
@@ -318,6 +443,11 @@ static void restore_globals(bool completed)
     } else free(fn.unset);
     fn.unset = NULL;
     fn.unset_count = 0;
+    if (fn.saved_globals) {
+        for (Symbol **p = fn.saved_globals; *p; ++p) (*p)->initialized = true;
+        free(fn.saved_globals);
+        fn.saved_globals = NULL;
+    }
 }
 
 void end_function(void)
@@ -333,6 +463,11 @@ void end_function(void)
             error_at(fn.line, "function '%s' has no return statement but must return %s",
                      fn.display, type_name(fn.return_type));
     }
+    if (fn.symbol && current_class)
+        for (Symbol *s = first_symbol(); s; s = s->next)
+            if (s->kind == ATTRIBUTE && s->owner == current_class
+                && binding_written(fn.entry, NULL, s, true))
+                add_binding(&fn.symbol->fields, s);
     restore_globals(fn.errors_at_entry == semantic_count() + syntax_count());
     emit("ENDFUNC", fn.name, NULL, NULL);
     leave_scope();
@@ -384,13 +519,19 @@ Expr call_function(const char *name, int count, int line)
 {
     const Expr *args = count ? arguments + argument_count - (size_t)count : NULL;
     Symbol *f = lookup(name);
+    if (current_class && (!f || !f->scope->parent)) {
+        Symbol *method = forward_function(current_class, name);
+        if (method) f = method;
+    }
+    if (!f) f = forward_function(NULL, name);
     Expr result = failed_expr();
 
     if (!f) {
         error_at(line, "undeclared function '%s'", name);
     } else if (f->kind != FUNCTION_SYMBOL && f->kind != METHOD) {
         error_at(line, "'%s' is not a function", name);
-    } else if (arguments_match(f, qualified(f), args, count, line, true)) {
+    } else if (arguments_match(f, qualified(f), args, count, line, true) && ready_to_call(f, line)
+               && receiver_ready(f, "this", line)) {
         /* Inside a class, a plain method name calls it on the current object. */
         result = emit_call(f, f->kind == METHOD ? "this" : NULL, args, count);
     }
@@ -410,12 +551,14 @@ Expr call_method(Expr receiver, const char *name, int count, int line)
                  name, type_name(receiver.type));
     } else {
         Symbol *m = find_in_scope(receiver.type.cls->members, name);
+        if (!m) m = forward_function(receiver.type.cls, name);
         if (!m || (m->kind != METHOD && m->kind != ATTRIBUTE && m->kind != CONSTANT))
             error_at(line, "class '%s' has no method '%s'", type_name(receiver.type), name);
         else if (m->kind != METHOD)
             error_at(line, "'%s' is an attribute of class '%s', not a method",
                      name, type_name(receiver.type));
-        else if (arguments_match(m, qualified(m), args, count, line, true))
+        else if (arguments_match(m, qualified(m), args, count, line, true) && ready_to_call(m, line)
+                 && receiver_ready(m, receiver.place, line))
             result = emit_call(m, receiver.place, args, count);
     }
     arg_discard(count);
@@ -431,14 +574,32 @@ void begin_class(const char *name, int line)
     else c->initialized = true;
     in_class = true;
     current_class = c;
+    class_unset = uninitialized_symbols(true, &class_unset_count);
+    /* Signatures use class identity from the emitting pass. */
+    if (c)
+        for (Symbol *s = first_prototype(); s; s = s->next)
+            if (s->class_type && !strcmp(s->class_type->name, name)) s->class_type = c;
     class_name = save_text(name);
     Scope *scope = enter_scope();
     if (c) c->members = scope;
     emit("CLASS", name, NULL, NULL);
 }
 
+static void restore_class_globals(void)
+{
+    for (size_t i = 0; i < class_unset_count; ++i) {
+        Symbol *s = class_unset[i];
+        if (s->initialized && current_class) add_binding(&current_class->initializes, s);
+        s->initialized = false;
+    }
+}
+
 void end_class(void)
 {
+    restore_class_globals();
+    free(class_unset);
+    class_unset = NULL;
+    class_unset_count = 0;
     emit("ENDCLASS", class_name, NULL, NULL);
     leave_scope();
     in_class = false;
@@ -447,17 +608,36 @@ void end_class(void)
 
 void note_attributes(void)
 {
+    restore_class_globals();
     for (Symbol *s = first_symbol(); s; s = s->next) {
         if (s->scope != current_scope() || s->owner) continue;
         if (s->kind != VARIABLE && s->kind != CONSTANT && s->kind != OBJECT) continue;
         s->owner = current_class;
+        s->has_default = s->initialized;
         /* A constant attribute stays a constant so that writes are rejected. */
         if (s->kind == CONSTANT) s->used = true;
         else s->kind = ATTRIBUTE;
+        /* A forward method's receiver summaries must refer to the
+         * same field IDs as assignments in the emitting pass. */
+        for (Symbol *f = first_prototype(); f; f = f->next) {
+            if (!f->owner || strcmp(f->owner->name, class_name)) continue;
+            if (f->reads)
+                for (Symbol **p = f->reads; *p; ++p)
+                    if (!strcmp((*p)->name, s->name)) *p = s;
+            if (f->fields)
+                for (Symbol **p = f->fields; *p; ++p)
+                    if (!strcmp((*p)->name, s->name)) *p = s;
+        }
     }
 }
 
 /* ---- Objects ---------------------------------------------------- */
+
+static bool constructor_of(const Symbol *s, const Symbol *c)
+{
+    return s->kind == CONSTRUCTOR && s->initialized && s->signature && s->owner
+        && (s->owner == c || (s->prototype && !strcmp(s->owner->name, c->name)));
+}
 
 Expr new_object(const char *name, int count, int line)
 {
@@ -473,8 +653,9 @@ Expr new_object(const char *name, int count, int line)
         const Symbol *chosen = NULL;
         int constructors = 0;
         bool failed = false;
-        for (const Symbol *s = first_symbol(); s; s = s->next)
-            if (s->kind == CONSTRUCTOR && s->owner == c && s->initialized)
+        Symbol *candidates = c == current_class && first_prototype() ? first_prototype() : first_symbol();
+        for (const Symbol *s = candidates; s; s = s->next)
+            if (constructor_of(s, c))
                 ++constructors;
 
         if (constructors == 0) {
@@ -484,15 +665,15 @@ Expr new_object(const char *name, int count, int line)
                 failed = true;
             }
         } else if (constructors == 1) {
-            for (const Symbol *s = first_symbol(); s && !chosen; s = s->next)
-                if (s->kind == CONSTRUCTOR && s->owner == c && s->initialized)
+            for (const Symbol *s = candidates; s && !chosen; s = s->next)
+                if (constructor_of(s, c))
                     chosen = s;
             failed = !arguments_match(chosen, name, args, count, line, true);
         } else {
             int best = count + 1;
             bool ambiguous = false;
-            for (const Symbol *s = first_symbol(); s; s = s->next) {
-                if (s->kind != CONSTRUCTOR || s->owner != c || !s->initialized
+            for (const Symbol *s = candidates; s; s = s->next) {
+                if (!constructor_of(s, c)
                     || !arguments_match(s, name, args, count, line, false))
                     continue;
                 int conversions = 0;
@@ -523,9 +704,10 @@ Expr new_object(const char *name, int count, int line)
             }
         }
 
-        if (!failed) {
+        if (!failed && ready_to_call(c, line) && (!chosen || ready_to_call(chosen, line))) {
+            preserve_arguments(count);
             const char *object = new_temp();
-            emit("NEW", name, NULL, object);
+            record_call(emit("NEW", name, NULL, object), c);
             if (chosen) emit_call(chosen, object, args, count);
             result = (Expr){type_of_class(c), object, NULL};
         }
@@ -546,7 +728,7 @@ Expr this_expr(int line)
 
 FieldRef resolve_field(Expr receiver, const char *name, int line)
 {
-    FieldRef ref = {receiver, NULL, NULL, type_error()};
+    FieldRef ref = {receiver, NULL, NULL, type_error(), line};
 
     /* The receiver already failed (and was reported): nothing more to say. */
     if (type_is_error(receiver.type)) return ref;
@@ -576,6 +758,7 @@ Expr field_load(FieldRef field)
 {
     if (!field.field || type_is_error(field.type)) return failed_expr();
     field.field->used = true;
+    if (!check_field_read(field.receiver.place, field.field, field.line)) return failed_expr();
     return (Expr){field.type, emit_field_load(field.receiver.place, field.place), NULL};
 }
 
@@ -606,6 +789,10 @@ void emit_field_store(const char *object, const char *field, const char *value)
 void classes_recover(void)
 {
     restore_globals(false);
+    restore_class_globals();
+    free(class_unset);
+    class_unset = NULL;
+    class_unset_count = 0;
     while (current_scope()->parent) leave_scope();
     fn.active = false;
     fn.symbol = NULL;

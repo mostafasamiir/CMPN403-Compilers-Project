@@ -42,6 +42,7 @@ Quadruples (incomplete)
 (RETURN, 2, -, -)
 (ENDFUNC, invalid, -, -)
 (CLASS, Box, -, -)
+(=, 0, -, size)
 (ENDCLASS, Box, -, -)
 (NEW, Box, -, $t6)
 (=, $t6, -, box)
@@ -62,7 +63,7 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 6 p parameter <error> 3 6 1 0 0 0 -
 7 n variable int 0 7 0 0 0 0 -
 8 Box class - 0 8 1 0 0 4 -
-9 size attribute int 4 8 0 1 8 0 -
+9 size attribute int 4 8 1 1 8 0 -
 10 box object Box 0 9 1 1 0 0 -
 11 field variable int 0 10 1 0 0 0 -
 12 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa variable int 0 11 1 1 0 0 -

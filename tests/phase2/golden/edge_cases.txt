@@ -5,7 +5,7 @@ int after = 0; x++; // error: the loop might run zero times
 switch (after) { case -1: break; case -1: break; }
 function int invalid(Missing p) { return 2; }
 int n = invalid(5);
-class Box { int size; }
+class Box { int size = 0; }
 Box box = new Box();
 int field = box.size;
 int aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 1;

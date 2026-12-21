@@ -1,5 +1,9 @@
 %{
 #include <stdio.h>
+#include <stdlib.h>
+#include <limits.h>
+extern struct yy_buffer_state *yy_scan_bytes(const char *, int);
+extern int yylineno;
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
@@ -154,7 +158,7 @@ static Type declaring;
  * Once every item is read, warn about variables that are never read.
  * ------------------------------------------------------------------- */
 translation_unit
-    : program               { report_unused(); }
+    : program               { if (!collecting) report_unused(); }
     ;
 
 /* ---------------------------------------------------------------------
@@ -728,6 +732,42 @@ int main(int argc, char **argv)
     }
 #endif
 
+    /* Replay identical bytes for files and non-seekable editor pipes. */
+    FILE *input = argc == 2 ? yyin : stdin;
+    size_t length = 0, capacity = 8192;
+    char *source = malloc(capacity);
+    while (source) {
+        length += fread(source + length, 1, capacity - length, input);
+        if (length < capacity) break;
+        if (capacity > (INT_MAX - 2) / 2) {
+            free(source);
+            source = NULL;
+            break;
+        }
+        capacity *= 2;
+        char *grown = realloc(source, capacity);
+        if (!grown) free(source);
+        source = grown;
+    }
+    if (!source || ferror(input)) {
+        fputs("Unable to buffer source input\n", stderr);
+        free(source);
+        if (argc == 2) fclose(input);
+        return 2;
+    }
+    if (argc == 2) fclose(input);
+    collecting = true;
+    yy_scan_bytes(source, (int)length);
+    yyparse();
+    reset_control();
+    classes_cleanup();
+    finish_collection();
+    yylex_destroy();
+    yylineno = 1;
+    brace_depth = 0;
+    yylloc = (YYLTYPE){1, 1, 1, 1};
+    yy_scan_bytes(source, (int)length);
+    free(source);
     int status = yyparse();
     reset_control();
     classes_recover();
@@ -735,7 +775,6 @@ int main(int argc, char **argv)
     int failed = status || syntax_count() || semantic_count();
     print_report(stdout);
     classes_cleanup();
-    if (argc == 2) fclose(yyin);
     yylex_destroy();
     compiler_cleanup();
     return failed ? 1 : 0;

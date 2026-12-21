@@ -1,13 +1,13 @@
 line 15: semantic error: variable 'x' is used before being initialized
 line 16: semantic error: variable 'x' is used before being initialized
 line 18: semantic error: object 'item' is used before being initialized
-line 20: semantic error: variable 'global' is used before being initialized
 line 24: semantic error: variable 'y' is used before being initialized
 line 28: semantic error: variable 'z' is used before being initialized
 line 29: semantic error: variable 'w' is used before being initialized
 line 32: semantic error: variable 'a' is used before being initialized
 line 33: semantic error: variable 'a' is used before being initialized
-line 39: semantic error: variable 'global' is used before being initialized
+line 39: semantic error: call to 'paths' requires initialized global 'global'
+line 40: semantic error: variable 'global' is used before being initialized
 Syntax errors: 0
 Semantic errors: 10
 Quadruples (incomplete)
@@ -52,6 +52,7 @@ Quadruples (incomplete)
 (PARAM, b#10, -, -)
 (CALL, fill, 1, -)
 (LABEL, -, -, $L8)
+(+, global, 1, global)
 (PARAM, b#10, -, -)
 (CALL, fill, 1, -)
 (+, global, 1, global)
