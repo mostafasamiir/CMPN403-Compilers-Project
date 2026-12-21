@@ -1,0 +1,56 @@
+int unset;
+function int readUnset() { return unset; }
+function badStep() {
+    for (int i = 0; i < 1; i = readUnset()) { i++; }
+}
+badStep();
+
+class Invalid {
+    int v;
+    int copied = v;
+}
+
+class Cell {
+    int v;
+    function int get() { Cell alias = this; return alias.v; }
+}
+Cell a = new Cell();
+for (int i = 0; i < 1; a.v++) { i++; }
+int bad = a.get();
+function int readGlobal() { return a.v; }
+int badGlobal = readGlobal();
+
+Cell b = new Cell();
+b.v = 1;
+function replace() { b.v = 2; b = new Cell(); }
+replace();
+b.v++;
+Cell conditional = new Cell();
+conditional.v = 1;
+function maybeReplace(bool flag) { if (flag) then conditional = new Cell(); }
+maybeReplace(true);
+conditional.v++;
+
+function Cell identity(Cell p) { return p; }
+Cell alias = identity(a);
+alias.v++;
+function Cell make() { return new Cell(); }
+Cell fresh = make();
+fresh.v++;
+function Cell mixed(bool flag) {
+    Cell c = new Cell();
+    if (flag) then return c;
+    c.v = 1;
+    return c;
+}
+Cell mixedResult = mixed(true);
+mixedResult.v++;
+
+function useBoth(Cell first, Cell second) { first.v = 5; second.v++; }
+function wrapper(Cell x, Cell y) { useBoth(x, y); }
+Cell left = new Cell();
+Cell right = new Cell();
+wrapper(left, right);
+
+class UsesGlobal { int value = readGlobal(); }
+UsesGlobal use = new UsesGlobal();

@@ -45,7 +45,7 @@ for (int i = 0; i < 10; i++) { sum += i; }    // start; condition; step
 for (i = 0; i < 10; i += 2) { sum += i; }
 ```
 - `repeat-until` stops when the condition becomes **true**.
-- The `for` start is a declaration or an assignment, and the step is an assignment. All three parts are required.
+- The `for` start is a declaration or an assignment, and the step is an assignment. All three parts are required. Reads of unset values, attribute reads and call requirements in the step are deferred until the body has been emitted. The compiler then checks the paths that reach each read in the actual update, including paths through `continue`. A skipped or unreachable update creates no initialization requirement.
 
 ### switch, break, continue
 ```text

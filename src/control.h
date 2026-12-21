@@ -37,6 +37,9 @@ bool binding_written(const Quad *entry, const Quad *instance, const Symbol *fiel
  * summaries count returns as exits, ordinary joins exclude them. */
 void definite_writes(const Quad *entry, Symbol **unset, size_t count, bool include_returns);
 bool defer_step_read(Symbol *symbol, int line);
+bool defer_step_field(const char *receiver, Symbol *field, int line);
+bool defer_step_global(Symbol *symbol, const Symbol *callee, int line);
+extern const Quad *analysis_point;
 
 /* ---- if-then-else ----------------------------------------------- */
 void if_test(int line, Expr cond);   /* after `if (cond) then` */

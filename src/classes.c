@@ -13,6 +13,7 @@
  * was rejected as a duplicate (its body is still read, into a scope that
  * nothing refers to). `in_class` tells these two apart. */
 static Symbol *current_class;
+static const Quad *class_entry;
 static const char *class_name;
 static bool in_class;
 static Symbol **class_unset;
@@ -181,9 +182,24 @@ static Symbol *live_global(Symbol *s)
     return s->prototype ? find_in_scope(root, s->name) : s;
 }
 
+const Quad *global_object_origin(const char *place)
+{
+    for (Symbol *s = first_symbol(); s; s = s->next) {
+        if (s->scope->parent || s->kind != OBJECT || strcmp(symbol_place(s), place)) continue;
+        if (!s->object_origin) {
+            s->object_origin = calloc(1, sizeof *s->object_origin);
+            if (!s->object_origin) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+            s->object_origin->op = "GLOBAL";
+            s->object_origin->written = s;
+        }
+        return s->object_origin;
+    }
+    return NULL;
+}
+
 static bool ready_to_call(const Symbol *f, int line)
 {
-    if (!f->requires || (fn.active && !can_fall_through(fn.entry))) return true;
+    if (!f->requires) return true;
     for (Symbol **p = f->requires; *p; ++p) {
         Symbol *s = live_global(*p);
         if (s && f->kind == CONSTRUCTOR && f->owner && f->owner->initializes) {
@@ -192,46 +208,106 @@ static bool ready_to_call(const Symbol *f, int line)
                 if (*field == s) initialized = true;
             if (initialized) continue;
         }
-        if (s && (s->initialized || require_global(s))) continue;
+        if (s && (s->initialized || defer_step_global(s, f, line) || require_global(s))) continue;
         error_at(line, "call to '%s' requires initialized global '%s'", qualified(f), (*p)->name);
         return false;
     }
     return true;
 }
 
+void check_deferred_global(Symbol *symbol, const Symbol *callee, int line)
+{
+    if (!can_fall_through(fn.entry)) return;
+    /* The deferred binding was unset at the textual update. The graph
+     * now includes the body and all paths that reach the update. */
+    if (binding_written(fn.entry, NULL, symbol, false)) return;
+    if (!symbol->scope->parent && fn.symbol) {
+        add_binding(&fn.symbol->requires, symbol);
+        return;
+    }
+    if (callee)
+        error_at(line, "call to '%s' requires initialized global '%s'", qualified(callee), symbol->name);
+    else
+        error_at(line, "%s '%s' is used before being initialized",
+                 symbol->kind == OBJECT ? "object" : "variable", symbol->name);
+}
+
+static const Quad *object_entry(void)
+{
+    return fn.entry ? fn.entry : class_entry;
+}
+
 /* Only a unique reaching allocation can receive a definite write. */
 const Quad *instance_of(const char *place)
 {
-    if (!place || !strcmp(place, "this")) return NULL;
+    if (!place) return NULL;
+    if (!strcmp(place, "this")) return object_entry();
     size_t count;
-    const Quad **instances = reaching_instances(fn.entry, place, &count);
+    const Quad **instances = reaching_instances(object_entry(), place, &count);
     const Quad *instance = count == 1 ? instances[0] : NULL;
     free(instances);
     return instance;
 }
 
-bool check_field_read(const char *receiver, Symbol *field, int line)
+static void record_parameter_read(const Quad *instance, Symbol *field, const int *extra_writers)
+{
+    int count = param_count(fn.symbol);
+    int *writers = malloc(((size_t)count + 1) * sizeof *writers);
+    if (!writers) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+    size_t n = 0;
+    for (const Quad *q = fn.entry->next; q && !strcmp(q->op, "FORMAL"); q = q->next) {
+        if (q == instance) continue;
+        const Symbol *param = param_at(fn.symbol, q->formal_index);
+        if (!param || param->class_type != field->owner) continue;
+        bool written = binding_written(fn.entry, q, field, false);
+        if (extra_writers)
+            for (const int *p = extra_writers; *p >= 0; ++p)
+                if (*p == q->formal_index) written = true;
+        if (written) writers[n++] = q->formal_index;
+    }
+    writers[n] = -1;
+    add_parameter_read(&fn.symbol->parameter_reads, instance->formal_index, field, writers);
+    free(writers);
+}
+
+static bool check_field_read_with_aliases(const char *receiver, Symbol *field, int line, const int *extra_writers)
 {
     if (field->kind != ATTRIBUTE || field->has_default) return true;
+    if (defer_step_field(receiver, field, line)) return true;
     if (fn.active && !can_fall_through(fn.entry)) return true;
     if (!receiver || !strcmp(receiver, "this")) {
-        if (fn.symbol && fn.entry && !binding_written(fn.entry, NULL, field, false)) {
-            if (fn.constructor) {
+        const Quad *entry = object_entry();
+        if (entry && !binding_written(entry, entry, field, false)) {
+            if (fn.constructor || !fn.active) {
                 error_at(line, "attribute 'this.%s' is used before being initialized", field->name);
                 return false;
             }
-            add_binding(&fn.symbol->reads, field);
+            if (fn.symbol) add_binding(&fn.symbol->reads, field);
         }
         return true;
     }
     size_t count;
-    const Quad **instances = reaching_instances(fn.entry, receiver, &count);
+    const Quad **instances = reaching_instances(object_entry(), receiver, &count);
     bool ok = true;
     for (size_t i = 0; i < count; ++i) {
         const Quad *instance = instances[i];
-        if (!instance || !instance_field_missing(fn.entry, receiver, instance, field)) continue;
+        if (!instance || !instance_field_missing(object_entry(), receiver, instance, field)) continue;
+        if (instance == object_entry()) {
+            if (fn.constructor || !fn.active) {
+                error_at(line, "attribute '%s.%s' is used before being initialized", receiver, field->name);
+                ok = false;
+                break;
+            }
+            if (fn.symbol) add_binding(&fn.symbol->reads, field);
+            continue;
+        }
+        if ((fn.symbol || current_class) && !strcmp(instance->op, "GLOBAL")) {
+            Symbol *owner = fn.symbol ? fn.symbol : current_class;
+            add_global_field_effect(&owner->parameter_reads, instance->written, field);
+            continue;
+        }
         if (fn.symbol && !strcmp(instance->op, "FORMAL")) {
-            add_field_effect(&fn.symbol->parameter_reads, instance->formal_index, field);
+            record_parameter_read(instance, field, extra_writers);
             continue;
         }
         error_at(line, "attribute '%s.%s' is used before being initialized", receiver, field->name);
@@ -240,6 +316,11 @@ bool check_field_read(const char *receiver, Symbol *field, int line)
     }
     free(instances);
     return ok;
+}
+
+bool check_field_read(const char *receiver, Symbol *field, int line)
+{
+    return check_field_read_with_aliases(receiver, field, line, NULL);
 }
 
 static Symbol *live_field(Symbol *field)
@@ -254,8 +335,36 @@ static Symbol *live_field(Symbol *field)
 
 static bool parameters_ready(const Symbol *f, const Expr *args, int line)
 {
-    for (FieldEffect *e = f->parameter_reads; e; e = e->next)
-        if (!check_field_read(args[e->parameter].place, live_field(e->field), line)) return false;
+    for (FieldEffect *e = f->parameter_reads; e; e = e->next) {
+        Symbol *global = e->global ? live_global(e->global) : NULL;
+        const char *place = e->global ? (global ? symbol_place(global) : NULL) : args[e->parameter].place;
+        if (!place) continue;
+        const Quad *instance = instance_of(place);
+        bool satisfied = false;
+        int *extra = NULL;
+        size_t n = 0;
+        if (e->prior_writers) {
+            size_t count = 0;
+            while (e->prior_writers[count] >= 0) ++count;
+            extra = malloc((count + 1) * sizeof *extra);
+            if (!extra) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+            for (const int *p = e->prior_writers; *p >= 0; ++p) {
+                const char *writer = args[*p].place;
+                const Quad *target = instance_of(writer);
+                if (!strcmp(writer, place) || (instance && instance == target)) {
+                    satisfied = true;
+                    break;
+                }
+                if (fn.symbol && target && !strcmp(target->op, "FORMAL"))
+                    extra[n++] = target->formal_index;
+            }
+            extra[n] = -1;
+        }
+        if (!satisfied)
+            satisfied = check_field_read_with_aliases(place, live_field(e->field), line, extra);
+        free(extra);
+        if (!satisfied) return false;
+    }
     return true;
 }
 
@@ -309,6 +418,72 @@ static bool arguments_match(const Symbol *f, const char *display, const Expr *ar
     return ok;
 }
 
+static void add_instance_write(Quad *call, const Quad *instance, const char *place, Symbol *field)
+{
+    InstanceWrite *write = malloc(sizeof *write);
+    if (!write) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+    *write = (InstanceWrite){instance, place, field, call->instance_writes};
+    call->instance_writes = write;
+}
+
+static const char *value_alias(const ObjectValue *value, const char *receiver, const Expr *args)
+{
+    if (value->origin == ORIGIN_THIS) return receiver;
+    if (value->origin == ORIGIN_PARAMETER) return args[value->parameter].place;
+    if (value->origin == ORIGIN_GLOBAL) {
+        Symbol *global = live_global(value->global);
+        return global ? symbol_place(global) : NULL;
+    }
+    return NULL;
+}
+
+static void record_object_values(Quad *call, const char *place, const ObjectValue *value,
+                                 const char *receiver, const Expr *args)
+{
+    if (!place) return;
+    for (; value && value->present; value = value->next) {
+        ObjectTransfer *write = calloc(1, sizeof *write);
+        if (!write) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+        write->place = place;
+        write->alias = value_alias(value, receiver, args);
+        if (!write->alias && value->origin == ORIGIN_NEW) {
+            write->source_allocation = value->allocation;
+            for (ObjectTransfer *other = call->object_transfers; other; other = other->next)
+                if (value->allocation && other->source_allocation == value->allocation && other->origin) {
+                    write->origin = other->origin;
+                    break;
+                }
+            if (!write->origin) {
+                write->origin = calloc(1, sizeof *write->origin);
+                if (!write->origin) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+                write->origin->op = "NEW";
+                write->origin->allocation = new_allocation_id();
+                write->owns_origin = true;
+            }
+        }
+        if (value->fields)
+            for (Symbol **p = value->fields; *p; ++p)
+                add_binding(&write->fields, live_field(*p));
+        write->next = call->object_transfers;
+        call->object_transfers = write;
+    }
+}
+
+static void record_object_effects(Quad *call, const Symbol *f, const char *receiver,
+                                  const Expr *args)
+{
+    for (FieldEffect *e = f->parameter_writes; e; e = e->next) {
+        Symbol *global = e->global ? live_global(e->global) : NULL;
+        const char *target = e->global ? (global ? symbol_place(global) : NULL) : args[e->parameter].place;
+        if (target) add_instance_write(call, instance_of(target), target, live_field(e->field));
+    }
+    record_object_values(call, call->result, &f->returned, receiver, args);
+    for (GlobalValue *v = f->global_values; v; v = v->next) {
+        Symbol *global = live_global(v->global);
+        if (global) record_object_values(call, symbol_place(global), &v->value, receiver, args);
+    }
+}
+
 /* Emit the PARAM quadruples and the CALL for a call that passed its
  * checks. `receiver` is the object of a method or constructor call. */
 static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, int count)
@@ -333,14 +508,7 @@ static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, i
     call->instance = instance;
     call->receiver = receiver;
     call->unknown_receiver = receiver && strcmp(receiver, "this") && !instance;
-    for (FieldEffect *e = f->parameter_writes; e; e = e->next) {
-        const Quad *target = instance_of(args[e->parameter].place);
-        const char *place = args[e->parameter].place;
-        InstanceWrite *write = malloc(sizeof *write);
-        if (!write) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
-        *write = (InstanceWrite){target, place, live_field(e->field), call->instance_writes};
-        call->instance_writes = write;
-    }
+    record_object_effects(call, f, receiver, args);
     record_call(call, f);
     return (Expr){f->kind == CONSTRUCTOR ? type_of(TYPE_VOID) : result, place, NULL};
 }
@@ -488,6 +656,103 @@ static void restore_globals(bool completed)
     }
 }
 
+/* Collect the object identity and fields established on a normal path.
+ * Multiple return/exit paths retain only information common to them. */
+static void merge_value(ObjectValue *value, const ObjectValue *other)
+{
+    for (; other && other->present; other = other->next) {
+        ObjectValue *part = value;
+        while (part->present && (part->origin != other->origin
+               || part->parameter != other->parameter || part->global != other->global)) {
+            if (!part->next) {
+                part->next = calloc(1, sizeof *part->next);
+                if (!part->next) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+            }
+            part = part->next;
+        }
+        if (!part->present) {
+            *part = *other;
+            part->fields = NULL;
+            part->next = NULL;
+            if (other->fields)
+                for (Symbol **p = other->fields; *p; ++p) add_binding(&part->fields, *p);
+        } else {
+            if (part->allocation != other->allocation) part->allocation = 0;
+            if (!part->fields) continue;
+            size_t n = 0;
+            for (Symbol **p = part->fields; *p; ++p) {
+                bool common = false;
+                if (other->fields)
+                    for (Symbol **q = other->fields; *q; ++q) if (*p == *q) common = true;
+                if (common) part->fields[n++] = *p;
+            }
+            part->fields[n] = NULL;
+        }
+    }
+}
+
+static ObjectValue describe_object(const char *place, const Symbol *cls)
+{
+    ObjectValue value = {0};
+    size_t count;
+    const Quad **instances = reaching_instances(object_entry(), place, &count);
+    for (size_t i = 0; i < count; ++i) {
+        const Quad *instance = instances[i];
+        ObjectValue part = {0};
+        part.present = true;
+        if (instance) {
+            if (instance == object_entry()) part.origin = ORIGIN_THIS;
+            else if (!strcmp(instance->op, "GLOBAL")) {
+                part.origin = ORIGIN_GLOBAL;
+                part.global = instance->written;
+            } else if (!strcmp(instance->op, "FORMAL")) {
+                part.origin = ORIGIN_PARAMETER;
+                part.parameter = instance->formal_index;
+            } else {
+                part.origin = ORIGIN_NEW;
+                part.allocation = instance->allocation;
+            }
+            for (Symbol *s = first_symbol(); s; s = s->next)
+                if (s->kind == ATTRIBUTE && s->owner == cls
+                    && (s->has_default || !instance_field_missing(object_entry(), place, instance, s)))
+                    add_binding(&part.fields, s);
+        }
+        merge_value(&value, &part);
+        free_object_value(&part);
+    }
+    free(instances);
+    return value;
+}
+
+static void summarize_global_objects(Symbol *owner, const Quad *entry)
+{
+    for (Symbol *s = first_symbol(); s; s = s->next) {
+        if (s->scope->parent || s->kind != OBJECT) continue;
+        const char *place = symbol_place(s);
+        const Quad *origin = global_object_origin(place);
+        for (Symbol *field = first_symbol(); field; field = field->next)
+            if (field->kind == ATTRIBUTE && field->owner == s->class_type
+                && binding_written(entry, origin, field, true))
+                add_global_field_effect(&owner->parameter_writes, s, field);
+        ObjectValue summary = describe_object(place, s->class_type);
+        const Quad *previous = entry;
+        for (const Quad *q = fn.active ? entry->next : NULL; q; previous = q, q = q->next) {
+            if (strcmp(q->op, "RETURN")) continue;
+            analysis_point = previous;
+            ObjectValue returned = describe_object(place, s->class_type);
+            if (returned.present) merge_value(&summary, &returned);
+            free_object_value(&returned);
+            analysis_point = NULL;
+        }
+        if (summary.present && (summary.next || summary.origin != ORIGIN_GLOBAL || summary.global != s)) {
+            GlobalValue *v = malloc(sizeof *v);
+            if (!v) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+            *v = (GlobalValue){s, summary, owner->global_values};
+            owner->global_values = v;
+        } else free_object_value(&summary);
+    }
+}
+
 void end_function(void)
 {
     if (!fn.constructor && fn.return_type.kind != TYPE_VOID
@@ -504,7 +769,7 @@ void end_function(void)
     if (fn.symbol && current_class)
         for (Symbol *s = first_symbol(); s; s = s->next)
             if (s->kind == ATTRIBUTE && s->owner == current_class
-                && binding_written(fn.entry, NULL, s, true))
+                && binding_written(fn.entry, fn.entry, s, true))
                 add_binding(&fn.symbol->fields, s);
     if (fn.symbol && fn.entry)
         for (const Quad *q = fn.entry->next; q && !strcmp(q->op, "FORMAL"); q = q->next) {
@@ -515,6 +780,7 @@ void end_function(void)
                     && binding_written(q, q, s, true))
                     add_field_effect(&fn.symbol->parameter_writes, q->formal_index, s);
         }
+    if (fn.symbol && fn.entry) summarize_global_objects(fn.symbol, fn.entry);
     restore_globals(fn.errors_at_entry == semantic_count() + syntax_count());
     emit("ENDFUNC", fn.name, NULL, NULL);
     leave_scope();
@@ -541,6 +807,11 @@ void return_value(Expr value, int line)
     snprintf(context, sizeof context, "return of '%s'", fn.display);
     if (!check_assignment(line, fn.return_type, value.type, context) || !value.place)
         return;
+    if (fn.symbol && fn.return_type.kind == TYPE_CLASS) {
+        ObjectValue summary = describe_object(value.place, fn.return_type.cls);
+        if (summary.present) merge_value(&fn.symbol->returned, &summary);
+        free_object_value(&summary);
+    }
     emit("RETURN", convert_to(value, fn.return_type).place, NULL, NULL);
 }
 
@@ -629,7 +900,7 @@ void begin_class(const char *name, int line)
     class_name = save_text(name);
     Scope *scope = enter_scope();
     if (c) c->members = scope;
-    emit("CLASS", name, NULL, NULL);
+    class_entry = emit("CLASS", name, NULL, NULL);
 }
 
 static void restore_class_globals(void)
@@ -643,6 +914,7 @@ static void restore_class_globals(void)
 
 void end_class(void)
 {
+    if (current_class && class_entry) summarize_global_objects(current_class, class_entry);
     restore_class_globals();
     free(class_unset);
     class_unset = NULL;
@@ -651,6 +923,7 @@ void end_class(void)
     leave_scope();
     in_class = false;
     current_class = NULL;
+    class_entry = NULL;
 }
 
 void note_attributes(void)
@@ -682,6 +955,11 @@ void note_attributes(void)
                     if (!strcmp((*p)->name, s->name)) *p = s;
         }
     }
+    if (current_class && class_entry)
+        for (Symbol *s = first_symbol(); s; s = s->next)
+            if (s->kind == ATTRIBUTE && s->owner == current_class
+                && binding_written(class_entry, class_entry, s, false))
+                s->has_default = true;
 }
 
 /* ---- Objects ---------------------------------------------------- */
@@ -757,10 +1035,12 @@ Expr new_object(const char *name, int count, int line)
             }
         }
 
-        if (!failed && ready_to_call(c, line) && (!chosen || (ready_to_call(chosen, line) && parameters_ready(chosen, args, line)))) {
+        if (!failed && ready_to_call(c, line) && parameters_ready(c, NULL, line) && (!chosen || (ready_to_call(chosen, line) && parameters_ready(chosen, args, line)))) {
             preserve_arguments(count);
             const char *object = new_temp();
-            record_call(emit("NEW", name, NULL, object), c);
+            Quad *allocation = emit("NEW", name, NULL, object);
+            record_object_effects(allocation, c, object, NULL);
+            record_call(allocation, c);
             if (chosen) emit_call(chosen, object, args, count);
             result = (Expr){type_of_class(c), object, NULL};
         }
@@ -852,6 +1132,7 @@ void classes_recover(void)
     fn.entry = NULL;
     in_class = false;
     current_class = NULL;
+    class_entry = NULL;
     argument_count = 0;
 }
 

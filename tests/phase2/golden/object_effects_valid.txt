@@ -1,0 +1,72 @@
+int scalar = 1;
+function increment() {
+    for (int i = 0; i < 1; scalar++) { i++; }
+}
+increment();
+int prepared;
+function int readPrepared() { return prepared; }
+for (int i = 0; i < 1; i = readPrepared()) { prepared = 1; }
+
+class Cell {
+    int v;
+    function set() { Cell alias = this; alias.v = 1; }
+    function int get() { Cell alias = this; return alias.v; }
+}
+class Initialized {
+    int v;
+    int initial = set();
+    function int set() { v = 1; return v; }
+}
+Initialized init = new Initialized();
+init.v++;
+Cell local = new Cell();
+local.set();
+for (int i = 0; i < 1; local.v++) { local.v = 1; i++; }
+int result = local.get();
+
+Cell global = new Cell();
+function setGlobal() { global.v = 2; }
+function int getGlobal() { return global.v; }
+setGlobal();
+result += getGlobal();
+Cell old = global;
+function replace() { global = new Cell(); global.v = 3; }
+replace();
+global.v++;
+old.v++;
+
+Cell shared = new Cell();
+function Cell makeShared() {
+    global = new Cell();
+    shared = global;
+    return global;
+}
+Cell copy = makeShared();
+copy.v = 4;
+global.v++;
+shared.v++;
+
+function Cell identity(Cell p) { return p; }
+Cell alias = identity(global);
+alias.v++;
+global.v++;
+function Cell make() { Cell c = new Cell(); c.v = 5; return c; }
+Cell fresh = make();
+fresh.v++;
+function Cell choose(Cell a, Cell b, bool flag) {
+    if (flag) then return a;
+    return b;
+}
+Cell picked = choose(fresh, alias, true);
+picked.v++;
+
+function useBoth(Cell first, Cell second) { first.v = 6; second.v++; }
+function wrapper(Cell a, Cell b) { useBoth(a, b); }
+Cell same = new Cell();
+wrapper(same, same);
+same.v++;
+
+class UsesGlobal { int value = getGlobal(); }
+UsesGlobal use = new UsesGlobal();
+result += use.value;
+result++;

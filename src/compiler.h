@@ -16,7 +16,9 @@ typedef struct Scope {
 
 typedef struct FieldEffect {
     int parameter;
+    struct Symbol *global;
     struct Symbol *field;
+    int *prior_writers;
     struct FieldEffect *next;
 } FieldEffect;
 
@@ -26,6 +28,36 @@ typedef struct InstanceWrite {
     struct Symbol *field;
     struct InstanceWrite *next;
 } InstanceWrite;
+
+typedef enum {
+    ORIGIN_UNKNOWN, ORIGIN_NEW, ORIGIN_THIS, ORIGIN_PARAMETER, ORIGIN_GLOBAL
+} ObjectOrigin;
+
+typedef struct ObjectValue {
+    ObjectOrigin origin;
+    unsigned allocation;
+    int parameter;
+    struct Symbol *global;
+    struct Symbol **fields;
+    bool present;
+    struct ObjectValue *next;
+} ObjectValue;
+
+typedef struct GlobalValue {
+    struct Symbol *global;
+    ObjectValue value;
+    struct GlobalValue *next;
+} GlobalValue;
+
+typedef struct ObjectTransfer {
+    const char *place;
+    const char *alias;
+    struct Quad *origin;
+    unsigned source_allocation;
+    bool owns_origin;
+    struct Symbol **fields;
+    struct ObjectTransfer *next;
+} ObjectTransfer;
 
 typedef struct Symbol {
     unsigned id;
@@ -39,6 +71,9 @@ typedef struct Symbol {
     struct Symbol **initializes; /* null-terminated globals guaranteed by a call */
     struct Symbol **requires, **fields, **reads;
     FieldEffect *parameter_reads, *parameter_writes;
+    struct Quad *object_origin;
+    ObjectValue returned;
+    GlobalValue *global_values;
     bool prototype, has_default;
     struct Symbol *next;
 } Symbol;
@@ -52,8 +87,10 @@ typedef struct Quad {
     const struct Quad *instance; /* NEW instruction identifying a known receiver */
     InstanceWrite *instance_writes;
     int formal_index;
+    unsigned allocation;
     bool unknown_receiver;
     const char *receiver;
+    ObjectTransfer *object_transfers;
     Symbol **undo;      /* globals first initialized by a discarded call */
 } Quad;
 
@@ -68,6 +105,11 @@ Symbol *first_prototype(void);
 extern bool collecting;
 bool finish_collection(void);
 void add_field_effect(FieldEffect **effects, int parameter, Symbol *field);
+void add_global_field_effect(FieldEffect **effects, Symbol *global, Symbol *field);
+void add_parameter_read(FieldEffect **effects, int parameter, Symbol *field, const int *writers);
+const Quad *global_object_origin(const char *place);
+unsigned new_allocation_id(void);
+void free_object_value(ObjectValue *value);
 void add_binding(Symbol ***list, Symbol *symbol);
 Symbol **uninitialized_symbols(bool globals_only, size_t *count);
 Symbol *find_in_scope(const Scope *scope, const char *name);
