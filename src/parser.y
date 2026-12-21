@@ -1,5 +1,9 @@
 %{
 #include <stdio.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 extern int yylex(void);
 extern int brace_depth;
@@ -709,12 +713,20 @@ int main(int argc, char **argv)
         return 2;
     }
     if (argc == 2) {
-        yyin = fopen(argv[1], "r");
+        yyin = fopen(argv[1], "rb");
         if (!yyin) {
             perror(argv[1]);
             return 2;
         }
     }
+#ifdef _WIN32
+    else if (_setmode(_fileno(stdin), _O_BINARY) == -1) {
+        /* Windows text streams treat Ctrl-Z as EOF, silently truncating
+         * source sent through a pipe (including by the desktop GUI). */
+        perror("stdin");
+        return 2;
+    }
+#endif
 
     int status = yyparse();
     reset_control();

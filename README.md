@@ -54,6 +54,8 @@ Project/
 │   ├── control_flow_blocks.md        # Member 3's section
 │   ├── functions_classes.md          # Member 4's section
 │   └── report.md                     # Phase II submission report
+├── gui/                     # Optional PySide6 desktop workbench
+├── launch_gui.bat           # Launch the workbench on Windows
 ├── Makefile                 # build and test (Linux / WSL): make, make test, make clean
 ├── build.bat                # build (Windows)
 ├── run_tests.bat            # run every test (Windows)
@@ -75,6 +77,7 @@ Run commands from the repository root, where `Makefile` and `build.bat` live. Us
 | Build the compiler | `.\build.bat` | `make` |
 | Compile a program | `.\compiler.exe tests\phase2\golden\expressions.txt` | `./compiler tests/phase2/golden/expressions.txt` |
 | Run every test | `.\run_tests.bat` | `make test` |
+| Open the graphical workbench | `.\launch_gui.bat` | `python -m gui.workbench` |
 | Delete build output | see [Clean up](#7-clean-up) | `make clean` |
 
 ### 1. Install the tools
@@ -335,6 +338,33 @@ All of these files are git-ignored, so they're never committed either way.
    - the project builds with **no new shift/reduce or reduce/reduce conflicts**
    - the full Phase II test suite passes, including syntax acceptance for `tests/valid/` and rejection of `tests/invalid/`
 6. The Integration owner (Member 1) reviews and merges into `main`.
+
+## Optional graphical workbench
+
+The desktop GUI uses PySide6 and runs the existing compiler executable in a separate process. It supports editable source, line numbers, syntax highlighting, built-in examples, quadruples, a searchable symbol table with scope filtering, clickable diagnostics, raw output, report export, and light and dark themes.
+
+Build the compiler first and install the GUI dependency once with Python 3.10 or later.
+
+**Windows (PowerShell)**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r gui\requirements.txt
+.\launch_gui.bat
+```
+
+**Linux (desktop session)**
+
+```bash
+make
+python3 -m venv .venv
+.venv/bin/python -m pip install -r gui/requirements.txt
+.venv/bin/python -m gui.workbench
+```
+
+The Compile button or F5 sends the editor contents directly to the compiler, including unsaved changes. Selecting a diagnostic jumps to its source line. Edits mark the old results as stale and disable diagnostic navigation and export until the source matches the compiled revision. Opening a new document clears the old results. Saving and exporting use atomic file replacement, and export protects the active source file.
+
+To test the workbench after building the compiler, run `python -m unittest gui.test_report gui.test_workbench -v` using the virtual environment's Python. The 13 tests cover report parsing, every golden fixture, Unicode source, compiler input truncation, document changes during compilation, error recovery, scope filtering, diagnostic navigation, line numbers, syntax highlighting and file save/export. The GUI tests run with Qt's offscreen platform and exercise the real compiler.
 
 ## Team
 

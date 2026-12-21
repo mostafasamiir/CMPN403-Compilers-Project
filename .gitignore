@@ -10,3 +10,5 @@ tests/try.txt
 /out.txt
 /classes_test
 CLAUDE.md
+/.venv/
+__pycache__/
