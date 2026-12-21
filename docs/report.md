@@ -589,3 +589,10 @@ The golden tests for functions, classes and objects (plus the module test `tests
 | `int` to `float` conversion quadruples | Mostafa | Done for expressions, stores, arguments, returns and field stores (`INTTOFLOAT`) |
 | Extra function and constructor checks | Ali | Done: constructor name and duplicate signature, overload ranking and ambiguity, return-path validation, `const` attributes |
 | Extra control-flow checks (`break`/`continue` outside a loop, duplicate `case`, two `default`s, `case` after `default`) | Amira | Done |
+| Graphical compiler workbench | — | Implemented with PySide6 |
+
+### Graphical workbench
+
+The optional desktop interface in `gui/` uses Python and PySide6 (Qt Widgets). It launches the compiled Flex/Bison program, sends the source text through standard input, and reads the report and diagnostics from standard output and standard error. It presents the quadruples and symbol table in separate tabs, with search and scope filtering, highlights source syntax, and navigates to the line associated with a selected diagnostic. File open/save, example programs, themes, and text report export support the project demonstration.
+
+See the [setup and testing instructions](../README.md#optional-graphical-workbench). The 13 workbench tests parse every golden fixture and exercise compilation, filtering, diagnostic navigation, stale-result handling, Unicode text, highlighting, file saving and exporting. The Windows compiler reads source streams in binary mode so an embedded Ctrl-Z is processed as input rather than terminating the stream.
