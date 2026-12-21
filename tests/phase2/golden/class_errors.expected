@@ -91,7 +91,7 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 6 new#2 constructor - 1 6 1 0 1 3 (int,int)
 7 a parameter int 3 6 1 1 0 0 -
 8 b parameter int 3 6 1 0 0 0 -
-9 new#3 constructor - 1 7 1 0 1 4 (int)
+9 new#3 constructor - 1 7 0 0 1 4 (int)
 10 c parameter int 4 7 1 1 0 0 -
 11 d parameter int 5 8 1 0 0 0 -
 12 get method int 1 9 1 0 1 6 ()

@@ -48,9 +48,7 @@ const char *symbol_place(const Symbol *s)
 {
     for (const Symbol *t = first_symbol(); t && t != s; t = t->next)
         if (strcmp(t->name, s->name) == 0) {
-            char place[96];
-            snprintf(place, sizeof place, "%s#%u", s->name, s->id);
-            return save_text(place);
+            return save_format("%s#%u", s->name, s->id);
         }
     return s->name;
 }
@@ -113,8 +111,8 @@ bool declare_variable(const char *name, Type type, bool is_constant,
 
 /* ---- Operands --------------------------------------------------- */
 
-Expr literal(TypeKind kind, const char *text) { return (Expr){type_of(kind), text}; }
-Expr failed_expr(void) { return (Expr){type_error(), NULL}; }
+Expr literal(TypeKind kind, const char *text) { return (Expr){type_of(kind), text, text}; }
+Expr failed_expr(void) { return (Expr){type_error(), NULL, NULL}; }
 
 Expr int_literal(long value)
 {
@@ -148,10 +146,40 @@ Expr read_variable(const char *name, int line)
         return failed_expr();
     }
     if (!note_read(s, line)) return failed_expr();
-    return (Expr){type_of_symbol(s), symbol_place(s)};
+    return (Expr){type_of_symbol(s), symbol_place(s), NULL};
 }
 
 /* ---- Operators -------------------------------------------------- */
+
+/* Preserve the known value of comparisons and Boolean operators for
+ * return-path analysis. The emitted quadruples still use temporaries. */
+static const char *known_boolean(const char *op, Expr left, Expr right)
+{
+    if (!left.literal_text || !right.literal_text) return NULL;
+    bool result;
+    if (left.type.kind == TYPE_BOOL && right.type.kind == TYPE_BOOL) {
+        bool a = strcmp(left.literal_text, "true") == 0;
+        bool b = strcmp(right.literal_text, "true") == 0;
+        if (strcmp(op, "&&") == 0) result = a && b;
+        else if (strcmp(op, "||") == 0) result = a || b;
+        else if (strcmp(op, "==") == 0) result = a == b;
+        else if (strcmp(op, "!=") == 0) result = a != b;
+        else return NULL;
+    } else if (type_is_numeric(left.type) && type_is_numeric(right.type)) {
+        double a = strtod(left.literal_text, NULL);
+        double b = strtod(right.literal_text, NULL);
+        if (strcmp(op, "==") == 0) result = a == b;
+        else if (strcmp(op, "!=") == 0) result = a != b;
+        else if (strcmp(op, "<") == 0) result = a < b;
+        else if (strcmp(op, "<=") == 0) result = a <= b;
+        else if (strcmp(op, ">") == 0) result = a > b;
+        else if (strcmp(op, ">=") == 0) result = a >= b;
+        else return NULL;
+    } else {
+        return NULL;
+    }
+    return result ? "true" : "false";
+}
 
 Expr binary_expr(int line, const char *op, Expr left, Expr right)
 {
@@ -164,7 +192,7 @@ Expr binary_expr(int line, const char *op, Expr left, Expr right)
         left = convert_to(left, right.type);
     const char *temp = new_temp();
     emit(op, left.place, right.place, temp);
-    return (Expr){t, temp};
+    return (Expr){t, temp, t.kind == TYPE_BOOL ? known_boolean(op, left, right) : NULL};
 }
 
 Expr unary_expr(int line, const char *op, Expr operand)
@@ -173,7 +201,13 @@ Expr unary_expr(int line, const char *op, Expr operand)
     if (type_is_error(t)) return failed_expr();
     const char *temp = new_temp();
     emit(strcmp(op, "-") == 0 ? "NEG" : "NOT", operand.place, NULL, temp);
-    return (Expr){t, temp};
+    const char *text = NULL;
+    if (operand.literal_text && strcmp(op, "-") == 0)
+        text = operand.literal_text[0] == '-'
+            ? operand.literal_text + 1 : save_format("-%s", operand.literal_text);
+    else if (operand.literal_text && strcmp(op, "!") == 0)
+        text = strcmp(operand.literal_text, "true") == 0 ? "false" : "true";
+    return (Expr){t, temp, text};
 }
 
 /* Literals are converted too, as in unoptimized intermediate code
@@ -185,7 +219,7 @@ Expr convert_to(Expr value, Type target)
         return value;
     const char *temp = new_temp();
     emit("INTTOFLOAT", value.place, NULL, temp);
-    return (Expr){target, temp};
+    return (Expr){target, temp, value.literal_text};
 }
 
 /* ---- Assignments ------------------------------------------------ */

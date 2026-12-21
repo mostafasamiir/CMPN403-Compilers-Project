@@ -29,10 +29,12 @@ typedef struct Symbol {
 typedef struct Quad {
     const char *op, *arg1, *arg2, *result;
     struct Quad *next;
+    int branch_truth;   /* JF only: -1 false, 0 unknown, 1 true */
 } Quad;
 
 /* Returned pointers live until compiler_cleanup(), except discarded quads. */
 char *save_text(const char *text);
+char *save_format(const char *format, ...);
 Scope *current_scope(void);
 Scope *enter_scope(void);
 void leave_scope(void);

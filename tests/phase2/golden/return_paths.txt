@@ -1,0 +1,18 @@
+// Each reachable function exit must return a value unless the function is untyped.
+function int oneBranch(bool flag) { if (flag) then return 1; }
+function int unreachable() { if (false) then return 1; }
+function int bothBranches(bool flag) { if (flag) then return 1; else return 2; }
+function int literalTrue() { if (true) then return 1; }
+function int zeroIterations(bool flag) { while (flag) { return 3; } }
+function int firstIteration() { repeat { return 4; } until (true); }
+function int forever() { while (true) { } }
+function int breakPath(bool flag) { while (true) { if (flag) then break; return 5; } }
+function int noDefault(int v) { switch (v) { case 0: return 1; } }
+function int withDefault(int v) { switch (v) { case 0: return 1; default: return 2; } }
+class Box {
+    function int get(bool flag) { if (flag) then return 1; }
+    function int good(bool flag) { if (flag) then return 1; return 2; }
+}
+function action(bool flag) { if (flag) then return; }
+function int knownCondition() { if (!false && 1 < 2) then return 3; }
+function int knownSwitch() { switch (1) { case 1: return 2; } }

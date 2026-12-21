@@ -154,7 +154,7 @@ Every block, `if`, loop and `switch` that is still open sits on a **stack**, wit
 - A name declared in an inner block **hides** the outer one only inside that block. Quadruples write the inner one as `name#ID`, its symbol ID.
 - Two sibling blocks have separate scopes, so both can declare `y`.
 - After `}`, the outer name is visible again. Closed scopes stay in the printed symbol table.
-- Initialization is tracked in source order (the team's policy), so a value stored in only one branch of an `if` still counts. Storing into an inner `v` that hides an outer one does not initialize the outer `v` (`conditional_init.txt`).
+- Initialization is tracked in source order (the team's policy), so a value stored in only one branch of an `if` still counts. Storing into an inner `v` that hides an outer one does not initialize the outer `v` (`conditional_init.txt`). A `for` step's writes are applied after checking the body because the step executes after the first body iteration (`edge_cases.txt`).
 
 From `scopes.txt`:
 

@@ -3,6 +3,7 @@
 %{
 #include <errno.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -116,7 +117,7 @@ STRING      \"([^\\"\n]|{ESCAPE})*\"
 {INTEGER}       {
                     errno = 0;
                     yylval.integer = strtol(yytext, NULL, 10);
-                    if (errno == ERANGE) {
+                    if (errno == ERANGE || yylval.integer > INT32_MAX) {
                         token_error("integer literal %s is out of range");
                         return INVALID;
                     }

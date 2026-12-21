@@ -1,0 +1,69 @@
+line 3: semantic error: variable 'x' is used before being initialized
+line 5: semantic error: duplicate case value -1
+line 6: semantic error: unknown type 'Missing'
+line 16: integer literal 2147483648 is out of range
+line 3: warning: variable 'y' is declared but never used
+line 7: warning: variable 'n' is declared but never used
+line 10: warning: variable 'field' is declared but never used
+line 15: warning: variable 'max' is declared but never used
+Syntax errors: 1
+Semantic errors: 3
+Quadruples (incomplete)
+(=, 0, -, i)
+(LABEL, -, -, $L1)
+(<, i, 1, $t1)
+(JF, $t1, -, $L4)
+(JMP, -, -, $L3)
+(LABEL, -, -, $L2)
+(=, 2, -, x)
+(JMP, -, -, $L1)
+(LABEL, -, -, $L3)
+(+, i, 1, i)
+(JMP, -, -, $L2)
+(LABEL, -, -, $L4)
+(=, x, -, after)
+(NEG, 1, -, $t2)
+(==, after, $t2, $t3)
+(JF, $t3, -, $L7)
+(LABEL, -, -, $L6)
+(JMP, -, -, $L5)
+(JMP, -, -, $L8)
+(LABEL, -, -, $L7)
+(NEG, 1, -, $t4)
+(==, after, $t4, $t5)
+(JF, $t5, -, $L9)
+(LABEL, -, -, $L8)
+(JMP, -, -, $L5)
+(LABEL, -, -, $L9)
+(LABEL, -, -, $L5)
+(FUNC, invalid, -, -)
+(FORMAL, p, -, -)
+(RETURN, 2, -, -)
+(ENDFUNC, invalid, -, -)
+(CLASS, Box, -, -)
+(ENDCLASS, Box, -, -)
+(NEW, Box, -, $t6)
+(=, $t6, -, box)
+(GETFIELD, box, Box.size, $t7)
+(=, $t7, -, field)
+(=, 1, -, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+(=, 2, -, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#13)
+(+, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#13, 1, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#13)
+(+, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, 1, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+(=, 2147483647, -, max)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 x variable int 0 2 1 1 0 0 -
+2 i variable int 1 3 1 1 0 0 -
+3 y variable int 2 3 0 0 0 0 -
+4 after variable int 0 4 1 1 0 0 -
+5 invalid function int 0 6 1 0 0 3 (<error>)
+6 p parameter <error> 3 6 1 0 0 0 -
+7 n variable int 0 7 0 0 0 0 -
+8 Box class - 0 8 1 0 0 4 -
+9 size attribute int 4 8 0 1 8 0 -
+10 box object Box 0 9 1 1 0 0 -
+11 field variable int 0 10 1 0 0 0 -
+12 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa variable int 0 11 1 1 0 0 -
+13 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa variable int 5 12 1 1 0 0 -
+14 max variable int 0 15 1 0 0 0 -

@@ -8,7 +8,7 @@
 
 static Expr value(TypeKind kind, const char *place)
 {
-    return (Expr){type_of(kind), place};
+    return (Expr){type_of(kind), place, NULL};
 }
 
 static const Quad *quad_at(int index)

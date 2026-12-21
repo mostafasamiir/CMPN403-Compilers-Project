@@ -60,6 +60,8 @@ The lexer recognizes the escapes `\\`, `\"`, `\'`, `\n`, `\r`, `\t`, `\0`, and `
 
 Whitespace, `//` line comments, and `/* ... */` block comments are skipped. The lexer tracks source line numbers and reports invalid characters, invalid escape sequences in strings, unterminated strings, invalid character literals (`''`, `'ab'`, `'\q'`), unterminated character literals, integer or float literals too large to store, and unterminated block comments with their line number (for a block comment, the line where it starts). The lexer reports a malformed token once and returns `INVALID`, so the parser can recover without repeating that message.
 
+Decimal integer tokens range from 0 to 2147483647 on both supported platforms. A minus sign is a separate unary operator.
+
 ## Class and object tokens
 
 `CLASS` starts a class definition. `IDENTIFIER` names classes, objects, attributes and methods. Braces delimit the class body. Fields use the ordinary type and declaration tokens. `FUNCTION` introduces a method, parentheses enclose parameters or arguments, and commas separate them. `NEW` creates an instance, `THIS` denotes the current instance and `DOT` selects an attribute or method. Assignments use `ASSIGN` or a compound assignment token.

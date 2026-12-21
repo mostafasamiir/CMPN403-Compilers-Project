@@ -1,6 +1,7 @@
 #include "compiler.h"
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 
 /* A parse owns its strings, including tokens discarded during recovery. */
 typedef struct Text {
@@ -38,6 +39,25 @@ char *save_text(const char *text)
     size_t size = strlen(text) + 1;
     Text *s = allocate(sizeof *s + size);
     memcpy(s->value, text, size);
+    s->next = strings;
+    strings = s;
+    return s->value;
+}
+
+char *save_format(const char *format, ...)
+{
+    va_list args, copy;
+    va_start(args, format);
+    va_copy(copy, args);
+    int size = vsnprintf(NULL, 0, format, copy);
+    va_end(copy);
+    if (size < 0) {
+        fputs("Unable to format text\n", stderr);
+        exit(EXIT_FAILURE);
+    }
+    Text *s = allocate(sizeof *s + (size_t)size + 1);
+    vsnprintf(s->value, (size_t)size + 1, format, args);
+    va_end(args);
     s->next = strings;
     strings = s;
     return s->value;
