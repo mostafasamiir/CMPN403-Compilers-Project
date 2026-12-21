@@ -434,7 +434,7 @@ Ordinary statement blocks open and close their own scope. A function body reuses
 | `return` outside a function | `return 3;` | `'return' is only allowed inside a function` |
 | `this` outside a class | `this.value` | `'this' can only be used inside a class` |
 
-Bonus checks include invalid or duplicate constructors, ambiguous constructor calls, writes to constant attributes, and reachable exits without a return in typed functions. Constructor selection prefers exact types, followed by the fewest widening conversions. For typed functions, the compiler follows control-flow edges, taking known Boolean branches and conservatively considering both outcomes of unknown conditions. See [`functions_classes.md`](functions_classes.md#5-phase-ii-semantic-checks-and-code-generation) for the complete list. A declaration pass collects function, method and constructor signatures before the compiler checks calls and emits the final quadruples.
+Bonus checks include invalid or duplicate constructors, ambiguous constructor calls, writes to constant attributes, and reachable exits without a return in typed functions. Constructor selection prefers exact types, followed by the fewest widening conversions. For typed functions, the compiler follows control-flow edges, taking known Boolean branches and conservatively considering both outcomes of unknown conditions. See [`functions_classes.md`](functions_classes.md#5-phase-ii-semantic-checks-and-code-generation) for the complete list. Declaration collection gathers function, method and constructor signatures and repeats until call summaries stabilize, with a bounded number of replays. The final pass checks calls and emits the quadruples.
 
 ### Syntax errors and recovery
 
@@ -508,7 +508,7 @@ Semantic rules and quadruples: [`functions_classes.md`](functions_classes.md#5-p
 
 ### Quadruples for class and object operations
 
-The compiler checks required globals at calls. Field initializer effects apply during object creation. For locally known allocations, reads use the field defaults and writes associated with that instance. A plain object copy shares its allocation. Tracking is conservative for parameters, returned objects and aliases that vary across control paths. Nested calls preserve earlier variable arguments in temporaries.
+The compiler checks required globals at calls, including requirements and definite writes propagated through nested forward calls. Unreachable reads do not create requirements. Field initializer effects apply during object creation. For locally known allocations, the compiler traces reaching object assignments through the control-flow graph and checks field reads against the possible allocation identities, defaults and writes. It also propagates field read requirements and definite field writes through object parameters and their aliases. Tracking remains conservative for opaque returned objects, external allocations, repeated allocations at one instruction and correlations between separate ambiguous aliases or predicates. Nested calls preserve earlier variable arguments in temporaries.
 
 The rows are in section 6. For this example:
 
@@ -547,7 +547,7 @@ The golden tests for declarations and expressions cover:
 - variables written but never read (`unread`);
 - `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
-Run all 57 checks with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 53 program fixtures (11 syntax-valid, 11 syntax-invalid, 31 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls.
+Run all 59 checks with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 55 program fixtures (11 syntax-valid, 11 syntax-invalid, 33 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls.
 
 The `submission_valid` and `submission_errors` fixtures check global writes across calls, skipped assignments and reads in loop updates. They also verify that a switch requires a value even with only a default label, and that both Boolean cases cover all possible values without a default. For a file-based demonstration, run the compiler on these inputs from the repository root.
 
@@ -573,6 +573,7 @@ The golden tests for scopes and control flow cover:
 The golden tests for functions, classes and objects (plus the module test `tests/phase2/classes.c`):
 - valid functions with conversions, recursion and void calls (`functions`);
 - forward calls, constructor order, field initialization, global reads, complementary tests and argument evaluation (`final_valid`, `final_errors`);
+- transitive forward-call effects, unreachable global reads, conditional aliases, and object parameter reads and writes (`transitive_init_valid`, `transitive_init_errors`);
 - one failing case per function check (`function_errors`);
 - valid classes: constructors, chained access, objects as arguments and results, two classes sharing a member name (`classes`);
 - one failing case per class and object check (`class_errors`);

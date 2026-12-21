@@ -20,6 +20,8 @@ static Scope *active = &global;
 static ScopeNode *scopes;
 static Symbol *symbols, *last_symbol;
 static Symbol *prototypes;
+static Symbol *retired;
+static unsigned collection_pass;
 bool collecting;
 static Quad *quads, *last_quad;
 static unsigned scope_id, symbol_id, temps, labels;
@@ -104,18 +106,86 @@ void add_binding(Symbol ***list, Symbol *symbol)
     *list = grown;
 }
 
-/* Keep declaration signatures and their parameter scopes for forward
- * lookup. The emitting pass owns a fresh table in source order. */
-void finish_collection(void)
+void add_field_effect(FieldEffect **effects, int parameter, Symbol *field)
+{
+    for (FieldEffect *e = *effects; e; e = e->next)
+        if (e->parameter == parameter && e->field == field) return;
+    FieldEffect *e = allocate(sizeof *e);
+    e->parameter = parameter;
+    e->field = field;
+    e->next = *effects;
+    *effects = e;
+}
+
+static bool same_bindings(Symbol **a, Symbol **b)
+{
+    while (a && *a && b && *b && (*a)->id == (*b)->id) { ++a; ++b; }
+    return (!a || !*a) && (!b || !*b);
+}
+
+static bool same_effects(const FieldEffect *a, const FieldEffect *b)
+{
+    while (a && b && a->parameter == b->parameter && a->field->id == b->field->id) {
+        a = a->next;
+        b = b->next;
+    }
+    return !a && !b;
+}
+
+static Symbol *current_binding(Symbol *old)
+{
+    if (!old || !old->prototype) return old;
+    for (Symbol *s = symbols; s; s = s->next)
+        if (s->id == old->id && s->kind == old->kind && !strcmp(s->name, old->name))
+            return s;
+    return old;
+}
+
+static void remap_bindings(Symbol **list)
+{
+    if (list) for (; *list; ++list) *list = current_binding(*list);
+}
+
+/* Replay collection until forward-call summaries stabilize. Keep previous
+ * tables alive because a rejected declaration may still refer to one. */
+bool finish_collection(void)
 {
     discard_quads_since((QuadMark){0});
+    bool stable = prototypes != NULL;
+    Symbol *old = prototypes;
+    for (Symbol *s = symbols; s; s = s->next) {
+        if (!old || s->id != old->id || !same_bindings(s->requires, old->requires)
+            || !same_bindings(s->initializes, old->initializes)
+            || !same_bindings(s->reads, old->reads)
+            || !same_bindings(s->fields, old->fields)
+            || !same_effects(s->parameter_reads, old->parameter_reads)
+            || !same_effects(s->parameter_writes, old->parameter_writes)) stable = false;
+        if (old) old = old->next;
+        remap_bindings(s->requires);
+        remap_bindings(s->initializes);
+        remap_bindings(s->reads);
+        remap_bindings(s->fields);
+        for (FieldEffect *e = s->parameter_reads; e; e = e->next)
+            e->field = current_binding(e->field);
+        for (FieldEffect *e = s->parameter_writes; e; e = e->next)
+            e->field = current_binding(e->field);
+    }
+    if (old) stable = false;
+    if (prototypes) {
+        Symbol *tail = prototypes;
+        while (tail->next) tail = tail->next;
+        tail->next = retired;
+        retired = prototypes;
+    }
     prototypes = symbols;
     for (Symbol *s = prototypes; s; s = s->next) s->prototype = true;
+    bool again = !stable && ++collection_pass <= symbol_id + 1;
     symbols = last_symbol = NULL;
     active = &global;
     scope_id = symbol_id = temps = labels = 0;
     syntax_errors = semantic_errors = 0;
-    collecting = false;
+    collecting = again;
+    return again;
 }
 
 /* Snapshot unset bindings before parsing a branch, loop or definition.
@@ -213,6 +283,11 @@ void discard_between(Quad *before, Quad *after)
         *link = q->next;
         if (!after && q->undo)
             for (Symbol **p = q->undo; *p; ++p) (*p)->initialized = false;
+        while (q->instance_writes) {
+            InstanceWrite *next = q->instance_writes->next;
+            free(q->instance_writes);
+            q->instance_writes = next;
+        }
         free(q->undo);
         free(q);
     }
@@ -290,13 +365,30 @@ void compiler_cleanup(void)
     discard_quads_since((QuadMark){0});
     if (last_symbol) last_symbol->next = prototypes;
     else symbols = prototypes;
-    prototypes = NULL;
+    if (prototypes) {
+        Symbol *tail = prototypes;
+        while (tail->next) tail = tail->next;
+        tail->next = retired;
+    } else if (last_symbol) last_symbol->next = retired;
+    else symbols = retired;
+    prototypes = retired = NULL;
+    collection_pass = 0;
     while (symbols) {
         Symbol *next = symbols->next;
         free(symbols->initializes);
         free(symbols->requires);
         free(symbols->fields);
         free(symbols->reads);
+        while (symbols->parameter_reads) {
+            FieldEffect *next_effect = symbols->parameter_reads->next;
+            free(symbols->parameter_reads);
+            symbols->parameter_reads = next_effect;
+        }
+        while (symbols->parameter_writes) {
+            FieldEffect *next_effect = symbols->parameter_writes->next;
+            free(symbols->parameter_writes);
+            symbols->parameter_writes = next_effect;
+        }
         free(symbols);
         symbols = next;
     }

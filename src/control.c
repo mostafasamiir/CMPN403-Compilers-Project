@@ -207,7 +207,10 @@ static void free_flow(Flow flow)
 static bool writes(const Quad *q, const Symbol *symbol, const Quad *instance)
 {
     if (symbol->kind == ATTRIBUTE) {
-        if (q->instance != instance) return false;
+        for (InstanceWrite *w = q->instance_writes; w; w = w->next)
+            if (w->instance == instance && w->field == symbol
+                && (instance || !strcmp(w->place, "this"))) return true;
+        if (q->instance != instance || q->unknown_receiver) return false;
         if (q->callee && q->callee->fields)
             for (Symbol **p = q->callee->fields; *p; ++p)
                 if (*p == symbol) return true;
@@ -217,6 +220,125 @@ static bool writes(const Quad *q, const Symbol *symbol, const Quad *instance)
         for (Symbol **p = q->callee->initializes; *p; ++p)
             if (*p == symbol) return true;
     return false;
+}
+
+/* Trace a receiver backwards through reachable predecessors. Copy
+ * instructions change the operand being traced. Visiting each (point,
+ * operand) once also terminates on loops containing object copies. */
+typedef struct {
+    size_t point;
+    const char *place;
+} AliasState;
+
+static void *grow_array(void *array, size_t count, size_t size)
+{
+    void *grown = realloc(array, count * size);
+    if (!grown) {
+        fputs("Out of memory\n", stderr);
+        exit(EXIT_FAILURE);
+    }
+    return grown;
+}
+
+static void add_alias_state(AliasState **states, size_t *count, size_t point, const char *place)
+{
+    for (size_t i = 0; i < *count; ++i)
+        if ((*states)[i].point == point && !strcmp((*states)[i].place, place)) return;
+    *states = grow_array(*states, *count + 1, sizeof **states);
+    (*states)[(*count)++] = (AliasState){point, place};
+}
+
+static void add_instance(const Quad ***instances, size_t *count, const Quad *instance)
+{
+    for (size_t i = 0; i < *count; ++i)
+        if ((*instances)[i] == instance) return;
+    *instances = grow_array((void *)*instances, *count + 1, sizeof **instances);
+    (*instances)[(*count)++] = instance;
+}
+
+static bool writes_through(const Quad *q, const char *place, const Symbol *field)
+{
+    if (q->written == field && !strcmp(q->op, "SETFIELD")
+        && !strcmp(q->arg1, place)) return true;
+    if (q->receiver && !strcmp(q->receiver, place) && q->callee && q->callee->fields)
+        for (Symbol **p = q->callee->fields; *p; ++p)
+            if (*p == field) return true;
+    for (InstanceWrite *w = q->instance_writes; w; w = w->next)
+        if (w->field == field && !strcmp(w->place, place)) return true;
+    return false;
+}
+
+static const Quad **trace_instances(const Quad *entry, const char *place, size_t *count,
+                                    const Quad *instance, const Symbol *field)
+{
+    Flow flow = build_flow(entry, NULL, false);
+    size_t pending = 1;
+    flow.pending[0] = 0;
+    flow.nodes[0].visited = true;
+    /* Compute all reachable points, including the current end. */
+    while (pending) {
+        size_t i = flow.pending[--pending];
+        if (i == flow.count) continue;
+        Node *node = &flow.nodes[i];
+        size_t target = node->target;
+        if (target <= flow.count && !flow.nodes[target].visited) {
+            flow.nodes[target].visited = true;
+            flow.pending[pending++] = target;
+        }
+        if (node->next && !flow.nodes[i + 1].visited) {
+            flow.nodes[i + 1].visited = true;
+            flow.pending[pending++] = i + 1;
+        }
+    }
+    const Quad **instances = NULL;
+    *count = 0;
+    AliasState *states = NULL;
+    size_t n = 0;
+    if (flow.nodes[flow.count].visited)
+        add_alias_state(&states, &n, flow.count, place);
+    for (size_t j = 0; j < n; ++j) {
+        AliasState state = states[j];
+        if (!state.point) add_instance(&instances, count, NULL);
+        for (size_t i = 0; i < flow.count; ++i) {
+            Node *node = &flow.nodes[i];
+            if (!node->visited || (node->target != state.point
+                && !(node->next && i + 1 == state.point))) continue;
+            const Quad *q = node->quad;
+            /* A write through this operand is sufficient even when its
+             * allocation differs across branches. Otherwise use known
+             * allocation identity and summarized call effects. */
+            if (field && (writes(q, field, instance)
+                || writes_through(q, state.place, field))) continue;
+            if (!strcmp(q->op, "FORMAL") && !strcmp(q->arg1, state.place))
+                add_instance(&instances, count, q);
+            else if (q->result && !strcmp(q->result, state.place)
+                     && strcmp(q->op, "SETFIELD")) {
+                if (!strcmp(q->op, "NEW")) add_instance(&instances, count, q);
+                else if (!strcmp(q->op, "=")) add_alias_state(&states, &n, i, q->arg1);
+                else add_instance(&instances, count, NULL);
+            } else add_alias_state(&states, &n, i, state.place);
+        }
+    }
+    free(states);
+    free_flow(flow);
+    return instances;
+}
+
+const Quad **reaching_instances(const Quad *entry, const char *place, size_t *count)
+{
+    return trace_instances(entry, place, count, NULL, NULL);
+}
+
+bool instance_field_missing(const Quad *entry, const char *place,
+                            const Quad *instance, const Symbol *field)
+{
+    size_t count;
+    const Quad **missing = trace_instances(entry, place, &count, instance, field);
+    bool result = false;
+    for (size_t i = 0; i < count; ++i)
+        if (missing[i] == instance) result = true;
+    free(missing);
+    return result;
 }
 
 static bool follow(Flow flow, const Symbol *without_write, const char *predicate, bool truth)
