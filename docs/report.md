@@ -394,7 +394,7 @@ Type rules:
 
 At each point where control paths meet, a variable or object must be initialized on every path that reaches that point. For example, `if (flag) then x = 1;` leaves a previously unset `x` unsafe to read when `flag` is unknown. Adding `else x = 2;` guarantees a value. An arm ending in `return` cannot reach the following statement. Defining a function leaves the caller's globals unchanged. A successful call initializes a global if every returning path writes it.
 
-The compiler follows the jumps in the quadruples, using known Boolean results and considering both outcomes of unknown tests. An unknown `while` or `for` condition permits zero iterations. A `repeat` body runs at least once. Switch analysis includes direct case entry, fall-through, unmatched selectors and breaks. The compiler relates repeated tests of the same stable Boolean, including its negation. Assignments and calls that could change the value cause conservative analysis.
+The compiler follows the jumps in the quadruples, using known Boolean results and considering both outcomes of unknown tests. Reads and call requirements in a `for` update are checked after the body is available, at the actual update position in the control-flow graph. An unknown `while` or `for` condition permits zero iterations. A `repeat` body runs at least once. Switch analysis includes direct case entry, fall-through, unmatched selectors and breaks. The compiler relates repeated tests of the same stable Boolean, including its negation. Assignments and calls that could change the value cause conservative analysis.
 
 The compiler checks a `for` update after analyzing the body. A previously unset variable must receive a value on every path reaching its update read, including paths through `continue`. A failed operand suppresses follow-up type errors in the enclosing expression. See [`types.md`](types.md) and [`declarations_expressions.md`](declarations_expressions.md).
 
@@ -508,7 +508,7 @@ Semantic rules and quadruples: [`functions_classes.md`](functions_classes.md#5-p
 
 ### Quadruples for class and object operations
 
-The compiler checks required globals at calls, including requirements and definite writes propagated through nested forward calls. Unreachable reads do not create requirements. Field initializer effects apply during object creation. For locally known allocations, the compiler traces reaching object assignments through the control-flow graph and checks field reads against the possible allocation identities, defaults and writes. It also propagates field read requirements and definite field writes through object parameters and their aliases. Tracking remains conservative for opaque returned objects, external allocations, repeated allocations at one instruction and correlations between separate ambiguous aliases or predicates. Nested calls preserve earlier variable arguments in temporaries.
+The compiler checks required globals at calls, including requirements and definite writes propagated through nested forward calls. Unreachable reads do not create requirements. Field initializer effects apply during object creation. For locally known allocations, the compiler traces reaching object assignments through the control-flow graph and checks field reads against the possible allocation identities, defaults and writes. It also propagates field read requirements and definite field writes through object parameters and their aliases. Global object field requirements and writes, global rebinding, returned-object identities and initialized fields are also propagated across calls. Aliases of `this` retain receiver identity, and a definite write through one parameter can satisfy a read through another when the actual object is shared. Field initializers are checked before constructors. Analysis remains conservative for opaque recursive results, repeated allocations at one instruction, nested object-valued fields and correlations between separate ambiguous aliases or predicates. Nested calls preserve earlier variable arguments in temporaries.
 
 The rows are in section 6. For this example:
 
@@ -547,7 +547,7 @@ The golden tests for declarations and expressions cover:
 - variables written but never read (`unread`);
 - `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
-Run all 59 checks with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 55 program fixtures (11 syntax-valid, 11 syntax-invalid, 33 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls.
+Run all 61 checks with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 57 program fixtures (11 syntax-valid, 11 syntax-invalid, 35 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls.
 
 The `submission_valid` and `submission_errors` fixtures check global writes across calls, skipped assignments and reads in loop updates. They also verify that a switch requires a value even with only a default label, and that both Boolean cases cover all possible values without a default. For a file-based demonstration, run the compiler on these inputs from the repository root.
 
@@ -574,6 +574,7 @@ The golden tests for functions, classes and objects (plus the module test `tests
 - valid functions with conversions, recursion and void calls (`functions`);
 - forward calls, constructor order, field initialization, global reads, complementary tests and argument evaluation (`final_valid`, `final_errors`);
 - transitive forward-call effects, unreachable global reads, conditional aliases, and object parameter reads and writes (`transitive_init_valid`, `transitive_init_errors`);
+- reachable `for` updates, attribute initializers, aliases of `this`, global object effects, returned objects, and shared parameters (`object_effects_valid`, `object_effects_errors`);
 - one failing case per function check (`function_errors`);
 - valid classes: constructors, chained access, objects as arguments and results, two classes sharing a member name (`classes`);
 - one failing case per class and object check (`class_errors`);

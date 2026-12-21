@@ -51,6 +51,7 @@ void return_nothing(int line);
  * of them. arg_discard drops them when no call consumes them. */
 void arg_push(Expr argument);
 bool require_global(Symbol *symbol);
+void check_deferred_global(Symbol *symbol, const Symbol *callee, int line);
 bool check_field_read(const char *receiver, Symbol *field, int line);
 const Quad *instance_of(const char *place);
 

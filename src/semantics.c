@@ -259,7 +259,7 @@ static void store_target(Target target, const char *value)
     else emit("=", value, NULL, target.place);
     Quad *store = mark_quads().tail;
     store->written = target.symbol;
-    store->instance = instance;
+    store->instance = target.symbol->kind == ATTRIBUTE && !target.receiver ? instance_of("this") : instance;
     store->unknown_receiver = target.receiver && strcmp(target.receiver, "this") && !instance;
 }
 

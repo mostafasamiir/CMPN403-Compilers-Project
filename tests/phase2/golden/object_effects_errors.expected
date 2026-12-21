@@ -1,0 +1,175 @@
+line 6: semantic error: call to 'badStep' requires initialized global 'unset'
+line 10: semantic error: attribute 'this.v' is used before being initialized
+line 18: semantic error: attribute 'a.v' is used before being initialized
+line 19: semantic error: attribute 'a.v' is used before being initialized
+line 21: semantic error: attribute 'a.v' is used before being initialized
+line 27: semantic error: attribute 'b.v' is used before being initialized
+line 32: semantic error: attribute 'conditional.v' is used before being initialized
+line 36: semantic error: attribute 'alias#24.v' is used before being initialized
+line 39: semantic error: attribute 'fresh.v' is used before being initialized
+line 47: semantic error: attribute 'mixedResult.v' is used before being initialized
+line 53: semantic error: attribute 'right.v' is used before being initialized
+line 56: semantic error: attribute 'a.v' is used before being initialized
+line 19: warning: variable 'bad' is declared but never used
+line 21: warning: variable 'badGlobal' is declared but never used
+line 56: warning: object 'use' is declared but never used
+Syntax errors: 0
+Semantic errors: 12
+Quadruples (incomplete)
+(FUNC, readUnset, -, -)
+(RETURN, unset, -, -)
+(ENDFUNC, readUnset, -, -)
+(FUNC, badStep, -, -)
+(=, 0, -, i)
+(LABEL, -, -, $L1)
+(<, i, 1, $t1)
+(JF, $t1, -, $L4)
+(JMP, -, -, $L3)
+(LABEL, -, -, $L2)
+(CALL, readUnset, 0, $t2)
+(=, $t2, -, i)
+(JMP, -, -, $L1)
+(LABEL, -, -, $L3)
+(+, i, 1, i)
+(JMP, -, -, $L2)
+(LABEL, -, -, $L4)
+(ENDFUNC, badStep, -, -)
+(CLASS, Invalid, -, -)
+(ENDCLASS, Invalid, -, -)
+(CLASS, Cell, -, -)
+(FUNC, Cell.get, -, -)
+(=, this, -, alias)
+(GETFIELD, alias, Cell.v, $t3)
+(RETURN, $t3, -, -)
+(ENDFUNC, Cell.get, -, -)
+(ENDCLASS, Cell, -, -)
+(NEW, Cell, -, $t4)
+(=, $t4, -, a)
+(=, 0, -, i#13)
+(LABEL, -, -, $L5)
+(<, i#13, 1, $t5)
+(JF, $t5, -, $L8)
+(JMP, -, -, $L7)
+(LABEL, -, -, $L6)
+(JMP, -, -, $L5)
+(LABEL, -, -, $L7)
+(+, i#13, 1, i#13)
+(JMP, -, -, $L6)
+(LABEL, -, -, $L8)
+(FUNC, readGlobal, -, -)
+(GETFIELD, a, Cell.v, $t8)
+(RETURN, $t8, -, -)
+(ENDFUNC, readGlobal, -, -)
+(NEW, Cell, -, $t9)
+(=, $t9, -, b)
+(SETFIELD, b, Cell.v, 1)
+(FUNC, replace, -, -)
+(SETFIELD, b, Cell.v, 2)
+(NEW, Cell, -, $t10)
+(=, $t10, -, b)
+(ENDFUNC, replace, -, -)
+(CALL, replace, 0, -)
+(NEW, Cell, -, $t11)
+(=, $t11, -, conditional)
+(SETFIELD, conditional, Cell.v, 1)
+(FUNC, maybeReplace, -, -)
+(FORMAL, flag, -, -)
+(JF, flag, -, $L9)
+(NEW, Cell, -, $t12)
+(=, $t12, -, conditional)
+(LABEL, -, -, $L9)
+(ENDFUNC, maybeReplace, -, -)
+(PARAM, true, -, -)
+(CALL, maybeReplace, 1, -)
+(FUNC, identity, -, -)
+(FORMAL, p, -, -)
+(RETURN, p, -, -)
+(ENDFUNC, identity, -, -)
+(PARAM, a, -, -)
+(CALL, identity, 1, $t13)
+(=, $t13, -, alias#24)
+(FUNC, make, -, -)
+(NEW, Cell, -, $t14)
+(RETURN, $t14, -, -)
+(ENDFUNC, make, -, -)
+(CALL, make, 0, $t15)
+(=, $t15, -, fresh)
+(FUNC, mixed, -, -)
+(FORMAL, flag#28, -, -)
+(NEW, Cell, -, $t16)
+(=, $t16, -, c)
+(JF, flag#28, -, $L10)
+(RETURN, c, -, -)
+(LABEL, -, -, $L10)
+(SETFIELD, c, Cell.v, 1)
+(RETURN, c, -, -)
+(ENDFUNC, mixed, -, -)
+(PARAM, true, -, -)
+(CALL, mixed, 1, $t17)
+(=, $t17, -, mixedResult)
+(FUNC, useBoth, -, -)
+(FORMAL, first, -, -)
+(FORMAL, second, -, -)
+(SETFIELD, first, Cell.v, 5)
+(GETFIELD, second, Cell.v, $t18)
+(+, $t18, 1, $t19)
+(SETFIELD, second, Cell.v, $t19)
+(ENDFUNC, useBoth, -, -)
+(FUNC, wrapper, -, -)
+(FORMAL, x, -, -)
+(FORMAL, y, -, -)
+(PARAM, x, -, -)
+(PARAM, y, -, -)
+(CALL, useBoth, 2, -)
+(ENDFUNC, wrapper, -, -)
+(NEW, Cell, -, $t20)
+(=, $t20, -, left)
+(NEW, Cell, -, $t21)
+(=, $t21, -, right)
+(CLASS, UsesGlobal, -, -)
+(CALL, readGlobal, 0, $t22)
+(=, $t22, -, value)
+(ENDCLASS, UsesGlobal, -, -)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 unset variable int 0 1 0 1 0 0 -
+2 readUnset function int 0 2 1 0 0 1 ()
+3 badStep function - 0 3 1 0 0 2 ()
+4 i variable int 3 4 1 1 0 0 -
+5 Invalid class - 0 8 1 0 0 5 -
+6 v attribute int 5 9 0 1 5 0 -
+7 copied attribute int 5 10 0 0 5 0 -
+8 Cell class - 0 13 1 0 0 6 -
+9 v attribute int 6 14 1 1 8 0 -
+10 get method int 6 15 1 0 8 7 ()
+11 alias object Cell 7 15 1 1 0 0 -
+12 a object Cell 0 17 1 1 0 0 -
+13 i variable int 8 18 1 1 0 0 -
+14 bad variable int 0 19 0 0 0 0 -
+15 readGlobal function int 0 20 1 0 0 10 ()
+16 badGlobal variable int 0 21 0 0 0 0 -
+17 b object Cell 0 23 1 1 0 0 -
+18 replace function - 0 25 1 0 0 11 ()
+19 conditional object Cell 0 28 1 1 0 0 -
+20 maybeReplace function - 0 30 1 0 0 12 (bool)
+21 flag parameter bool 12 30 1 1 0 0 -
+22 identity function Cell 0 34 1 0 0 13 (Cell)
+23 p parameter Cell 13 34 1 1 0 0 -
+24 alias object Cell 0 35 1 1 0 0 -
+25 make function Cell 0 37 1 0 0 14 ()
+26 fresh object Cell 0 38 1 1 0 0 -
+27 mixed function Cell 0 40 1 0 0 15 (bool)
+28 flag parameter bool 15 40 1 1 0 0 -
+29 c object Cell 15 41 1 1 0 0 -
+30 mixedResult object Cell 0 46 1 1 0 0 -
+31 useBoth function - 0 49 1 0 0 16 (Cell,Cell)
+32 first parameter Cell 16 49 1 1 0 0 -
+33 second parameter Cell 16 49 1 1 0 0 -
+34 wrapper function - 0 50 1 0 0 17 (Cell,Cell)
+35 x parameter Cell 17 50 1 1 0 0 -
+36 y parameter Cell 17 50 1 1 0 0 -
+37 left object Cell 0 51 1 1 0 0 -
+38 right object Cell 0 52 1 1 0 0 -
+39 UsesGlobal class - 0 55 1 0 0 18 -
+40 value attribute int 18 55 1 0 39 0 -
+41 use object UsesGlobal 0 56 0 0 0 0 -

@@ -1,6 +1,7 @@
 /* Blocks, scopes and control flow (owner: Amira).
  * Quadruples and checks are described in docs/control_flow_blocks.md. */
 #include "control.h"
+#include "classes.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +17,10 @@ typedef enum { BLOCK, IF, LOOP, SWITCH } Kind;
 typedef struct Read {
     Symbol *symbol;
     int line;
+    const char *receiver;
+    const Symbol *callee;
+    const Quad *point;
+    bool field;
     struct Read *next;
 } Read;
 
@@ -42,6 +47,7 @@ typedef struct Construct {
     struct Construct *outer;       /* the construct around this one   */
 } Construct;
 
+const Quad *analysis_point;
 static Construct *top;           /* innermost open construct */
 static bool reuse_scope;         /* set by use_scope_for_body() */
 
@@ -129,7 +135,7 @@ typedef struct {
 typedef struct {
     Node *nodes;
     size_t *pending;
-    size_t count;
+    size_t count, goal;
     const Quad *instance;
 } Flow;
 
@@ -150,9 +156,11 @@ static Flow build_flow(const Quad *entry, const char *step, bool include_returns
         fputs("Out of memory\n", stderr);
         exit(EXIT_FAILURE);
     }
-    size_t n = 0, index = 0;
+    size_t n = 0, index = 0, goal = count;
+    if (analysis_point && analysis_point == entry) goal = 0;
     for (const Quad *q = first; q; q = q->next, ++index) {
         nodes[index].quad = q;
+        if (analysis_point == q) goal = index + 1;
         if (strcmp(q->op, "LABEL") == 0)
             labels[n++] = (Label){q->result, index};
     }
@@ -195,7 +203,7 @@ static Flow build_flow(const Quad *entry, const char *step, bool include_returns
         }
     }
     free(labels);
-    return (Flow){nodes, pending, count, NULL};
+    return (Flow){nodes, pending, count, goal, NULL};
 }
 
 static void free_flow(Flow flow)
@@ -278,7 +286,7 @@ static const Quad **trace_instances(const Quad *entry, const char *place, size_t
     /* Compute all reachable points, including the current end. */
     while (pending) {
         size_t i = flow.pending[--pending];
-        if (i == flow.count) continue;
+        if (i == flow.goal || i == flow.count) continue;
         Node *node = &flow.nodes[i];
         size_t target = node->target;
         if (target <= flow.count && !flow.nodes[target].visited) {
@@ -294,21 +302,36 @@ static const Quad **trace_instances(const Quad *entry, const char *place, size_t
     *count = 0;
     AliasState *states = NULL;
     size_t n = 0;
-    if (flow.nodes[flow.count].visited)
-        add_alias_state(&states, &n, flow.count, place);
+    if (flow.nodes[flow.goal].visited)
+        add_alias_state(&states, &n, flow.goal, place);
     for (size_t j = 0; j < n; ++j) {
         AliasState state = states[j];
-        if (!state.point) add_instance(&instances, count, NULL);
+        if (!state.point) add_instance(&instances, count,
+            entry && !strcmp(state.place, "this") ? entry
+            : entry && (!strcmp(entry->op, "FUNC") || !strcmp(entry->op, "CLASS")) ? global_object_origin(state.place) : NULL);
         for (size_t i = 0; i < flow.count; ++i) {
             Node *node = &flow.nodes[i];
-            if (!node->visited || (node->target != state.point
+            if (i == flow.goal || !node->visited || (node->target != state.point
                 && !(node->next && i + 1 == state.point))) continue;
             const Quad *q = node->quad;
+            if (field && writes(q, field, instance)) continue;
+            bool rebound = false;
+            for (ObjectTransfer *w = q->object_transfers; w; w = w->next) {
+                if (strcmp(w->place, state.place)) continue;
+                rebound = true;
+                bool initialized = false;
+                if (field && w->fields)
+                    for (Symbol **p = w->fields; *p; ++p)
+                        if (*p == field) initialized = true;
+                if (initialized) continue;
+                if (w->alias) add_alias_state(&states, &n, i, w->alias);
+                else add_instance(&instances, count, w->origin);
+            }
+            if (rebound) continue;
             /* A write through this operand is sufficient even when its
              * allocation differs across branches. Otherwise use known
              * allocation identity and summarized call effects. */
-            if (field && (writes(q, field, instance)
-                || writes_through(q, state.place, field))) continue;
+            if (field && writes_through(q, state.place, field)) continue;
             if (!strcmp(q->op, "FORMAL") && !strcmp(q->arg1, state.place))
                 add_instance(&instances, count, q);
             else if (q->result && !strcmp(q->result, state.place)
@@ -350,7 +373,8 @@ static bool follow(Flow flow, const Symbol *without_write, const char *predicate
     nodes[0].visited = true;
     while (size) {
         size_t i = flow.pending[--size];
-        if (i == flow.count) return true;
+        if (i == flow.goal) return true;
+        if (i == flow.count) continue;
         if (without_write && writes(nodes[i].quad, without_write, flow.instance)) continue;
         bool fixed = predicate && nodes[i].predicate && !strcmp(nodes[i].predicate, predicate);
         bool condition = truth != nodes[i].inverted;
@@ -593,17 +617,33 @@ void for_begin(void)
 
 void for_condition(void) { label(top->start); }
 
-bool defer_step_read(Symbol *symbol, int line)
+static bool defer_read(Symbol *symbol, int line, const char *receiver,
+                       const Symbol *callee, bool field)
 {
-    if (!top || !top->reading_step) return false;
+    if (!top || !top->reading_step || analysis_point) return false;
     Read *read = malloc(sizeof *read);
     if (!read) {
         fputs("Out of memory\n", stderr);
         exit(EXIT_FAILURE);
     }
-    *read = (Read){symbol, line, top->reads};
+    *read = (Read){symbol, line, receiver, callee, mark_quads().tail, field, top->reads};
     top->reads = read;
     return true;
+}
+
+bool defer_step_read(Symbol *symbol, int line)
+{
+    return defer_read(symbol, line, NULL, NULL, false);
+}
+
+bool defer_step_field(const char *receiver, Symbol *field, int line)
+{
+    return defer_read(field, line, receiver, NULL, true);
+}
+
+bool defer_step_global(Symbol *symbol, const Symbol *callee, int line)
+{
+    return defer_read(symbol, line, NULL, callee, false);
 }
 
 void for_step(int line, Expr cond)
@@ -628,20 +668,21 @@ void for_body(void)
 void for_end(void)
 {
     bool valid = true;
-    Flow flow = {0};
-    if (!top->dead && top->reads) flow = build_flow(top->body_label, top->step, false);
-    for (Read *read = top->reads; read; read = read->next) {
-        Symbol *s = read->symbol;
-        if (flow.nodes && reaches(flow, s)) {
-            semantic_error(read->line, save_format("%s '%s' is used before being initialized",
-                           s->kind == OBJECT ? "object" : "variable", s->name));
-            valid = false;
-        }
-    }
-    free_flow(flow);
-    if (!valid) discard_between(top->step_label, top->step_jump);
     jump(top->step);
     label(top->end);
+    for (Read *read = top->reads; read; read = read->next) {
+        Symbol *s = read->symbol;
+        analysis_point = read->point;
+        int errors = semantic_count();
+        if (read->field) {
+            check_field_read(read->receiver, s, read->line);
+        } else {
+            check_deferred_global(s, read->callee, read->line);
+        }
+        if (semantic_count() != errors) valid = false;
+        analysis_point = NULL;
+    }
+    if (!valid) discard_between(top->step_label, top->step_jump);
     merge_paths(top);
     pop();
 }

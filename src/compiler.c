@@ -24,7 +24,7 @@ static Symbol *retired;
 static unsigned collection_pass;
 bool collecting;
 static Quad *quads, *last_quad;
-static unsigned scope_id, symbol_id, temps, labels;
+static unsigned scope_id, symbol_id, temps, labels, allocation_id;
 static int syntax_errors, semantic_errors;
 
 static void *allocate(size_t size)
@@ -117,6 +117,42 @@ void add_field_effect(FieldEffect **effects, int parameter, Symbol *field)
     *effects = e;
 }
 
+void add_global_field_effect(FieldEffect **effects, Symbol *global, Symbol *field)
+{
+    for (FieldEffect *e = *effects; e; e = e->next)
+        if (e->global == global && e->field == field) return;
+    FieldEffect *e = allocate(sizeof *e);
+    e->parameter = -1;
+    e->global = global;
+    e->field = field;
+    e->next = *effects;
+    *effects = e;
+}
+
+static bool same_writers(const int *a, const int *b)
+{
+    while (a && b && *a >= 0 && *b >= 0 && *a == *b) { ++a; ++b; }
+    return (!a || *a < 0) && (!b || *b < 0);
+}
+
+void add_parameter_read(FieldEffect **effects, int parameter, Symbol *field, const int *writers)
+{
+    for (FieldEffect *e = *effects; e; e = e->next)
+        if (!e->global && e->parameter == parameter && e->field == field
+            && same_writers(e->prior_writers, writers)) return;
+    FieldEffect *e = allocate(sizeof *e);
+    e->parameter = parameter;
+    e->field = field;
+    size_t count = 0;
+    while (writers && writers[count] >= 0) ++count;
+    if (count) {
+        e->prior_writers = allocate((count + 1) * sizeof *e->prior_writers);
+        memcpy(e->prior_writers, writers, (count + 1) * sizeof *e->prior_writers);
+    }
+    e->next = *effects;
+    *effects = e;
+}
+
 static bool same_bindings(Symbol **a, Symbol **b)
 {
     while (a && *a && b && *b && (*a)->id == (*b)->id) { ++a; ++b; }
@@ -125,7 +161,31 @@ static bool same_bindings(Symbol **a, Symbol **b)
 
 static bool same_effects(const FieldEffect *a, const FieldEffect *b)
 {
-    while (a && b && a->parameter == b->parameter && a->field->id == b->field->id) {
+    while (a && b && a->parameter == b->parameter && a->field->id == b->field->id
+           && ((!a->global && !b->global) || (a->global && b->global && a->global->id == b->global->id))
+           && same_writers(a->prior_writers, b->prior_writers)) {
+        a = a->next;
+        b = b->next;
+    }
+    return !a && !b;
+}
+
+static bool same_value(const ObjectValue *a, const ObjectValue *b)
+{
+    while (a && b) {
+        if (a->present != b->present || a->origin != b->origin || a->parameter != b->parameter
+            || (a->origin == ORIGIN_NEW && !!a->allocation != !!b->allocation)
+            || !((!a->global && !b->global) || (a->global && b->global && a->global->id == b->global->id))
+            || !same_bindings(a->fields, b->fields)) return false;
+        a = a->next;
+        b = b->next;
+    }
+    return !a && !b;
+}
+
+static bool same_global_values(const GlobalValue *a, const GlobalValue *b)
+{
+    while (a && b && a->global->id == b->global->id && same_value(&a->value, &b->value)) {
         a = a->next;
         b = b->next;
     }
@@ -146,6 +206,27 @@ static void remap_bindings(Symbol **list)
     if (list) for (; *list; ++list) *list = current_binding(*list);
 }
 
+static void remap_value(ObjectValue *value)
+{
+    for (; value; value = value->next) {
+        value->global = current_binding(value->global);
+        remap_bindings(value->fields);
+    }
+}
+
+void free_object_value(ObjectValue *value)
+{
+    ObjectValue *next = value->next;
+    free(value->fields);
+    while (next) {
+        ObjectValue *following = next->next;
+        free(next->fields);
+        free(next);
+        next = following;
+    }
+    *value = (ObjectValue){0};
+}
+
 /* Replay collection until forward-call summaries stabilize. Keep previous
  * tables alive because a rejected declaration may still refer to one. */
 bool finish_collection(void)
@@ -159,16 +240,23 @@ bool finish_collection(void)
             || !same_bindings(s->reads, old->reads)
             || !same_bindings(s->fields, old->fields)
             || !same_effects(s->parameter_reads, old->parameter_reads)
-            || !same_effects(s->parameter_writes, old->parameter_writes)) stable = false;
+            || !same_effects(s->parameter_writes, old->parameter_writes)
+            || !same_value(&s->returned, &old->returned)
+            || !same_global_values(s->global_values, old->global_values)) stable = false;
         if (old) old = old->next;
         remap_bindings(s->requires);
         remap_bindings(s->initializes);
         remap_bindings(s->reads);
         remap_bindings(s->fields);
         for (FieldEffect *e = s->parameter_reads; e; e = e->next)
-            e->field = current_binding(e->field);
+            { e->field = current_binding(e->field); e->global = current_binding(e->global); }
         for (FieldEffect *e = s->parameter_writes; e; e = e->next)
-            e->field = current_binding(e->field);
+            { e->field = current_binding(e->field); e->global = current_binding(e->global); }
+        remap_value(&s->returned);
+        for (GlobalValue *v = s->global_values; v; v = v->next) {
+            v->global = current_binding(v->global);
+            remap_value(&v->value);
+        }
     }
     if (old) stable = false;
     if (prototypes) {
@@ -182,7 +270,7 @@ bool finish_collection(void)
     bool again = !stable && ++collection_pass <= symbol_id + 1;
     symbols = last_symbol = NULL;
     active = &global;
-    scope_id = symbol_id = temps = labels = 0;
+    scope_id = symbol_id = temps = labels = allocation_id = 0;
     syntax_errors = semantic_errors = 0;
     collecting = again;
     return again;
@@ -288,6 +376,13 @@ void discard_between(Quad *before, Quad *after)
             free(q->instance_writes);
             q->instance_writes = next;
         }
+        while (q->object_transfers) {
+            ObjectTransfer *next = q->object_transfers->next;
+            if (q->object_transfers->owns_origin) free(q->object_transfers->origin);
+            free(q->object_transfers->fields);
+            free(q->object_transfers);
+            q->object_transfers = next;
+        }
         free(q->undo);
         free(q);
     }
@@ -305,6 +400,7 @@ Quad *emit(const char *op, const char *arg1, const char *arg2, const char *resul
     /* Copy operands so callers can reuse their formatting buffers. */
     Quad *q = allocate(sizeof *q);
     q->op = save_text(op);
+    if (!strcmp(op, "NEW")) q->allocation = new_allocation_id();
     q->arg1 = save_text(arg1);
     q->arg2 = save_text(arg2);
     q->result = save_text(result);
@@ -322,6 +418,7 @@ static const char *generated(char prefix, unsigned id)
     return save_text(name);
 }
 
+unsigned new_allocation_id(void) { return ++allocation_id; }
 const char *new_temp(void) { return generated('t', ++temps); }
 const char *new_label(void) { return generated('L', ++labels); }
 
@@ -379,13 +476,23 @@ void compiler_cleanup(void)
         free(symbols->requires);
         free(symbols->fields);
         free(symbols->reads);
+        free(symbols->object_origin);
+        free_object_value(&symbols->returned);
+        while (symbols->global_values) {
+            GlobalValue *next_value = symbols->global_values->next;
+            free_object_value(&symbols->global_values->value);
+            free(symbols->global_values);
+            symbols->global_values = next_value;
+        }
         while (symbols->parameter_reads) {
             FieldEffect *next_effect = symbols->parameter_reads->next;
+            free(symbols->parameter_reads->prior_writers);
             free(symbols->parameter_reads);
             symbols->parameter_reads = next_effect;
         }
         while (symbols->parameter_writes) {
             FieldEffect *next_effect = symbols->parameter_writes->next;
+            free(symbols->parameter_writes->prior_writers);
             free(symbols->parameter_writes);
             symbols->parameter_writes = next_effect;
         }
@@ -405,6 +512,6 @@ void compiler_cleanup(void)
     active = &global;
     last_symbol = NULL;
     last_quad = NULL;
-    scope_id = symbol_id = temps = labels = 0;
+    scope_id = symbol_id = temps = labels = allocation_id = 0;
     syntax_errors = semantic_errors = 0;
 }
