@@ -304,10 +304,11 @@ void end_parameters(void)
 static void restore_globals(bool completed)
 {
     size_t n = 0;
+    if (completed && fn.symbol)
+        definite_writes(fn.entry, fn.unset, fn.unset_count, true);
     for (size_t i = 0; i < fn.unset_count; ++i) {
         Symbol *s = fn.unset[i];
-        if (completed && fn.symbol && s->initialized
-            && !reaches_exit(fn.entry, s, NULL))
+        if (completed && fn.symbol && s->initialized)
             fn.unset[n++] = s;
         s->initialized = false;
     }
@@ -324,7 +325,7 @@ void end_function(void)
     if (!fn.constructor && fn.return_type.kind != TYPE_VOID
         && !type_is_error(fn.return_type)
         && fn.errors_at_entry == semantic_count() + syntax_count()
-        && reaches_exit(fn.entry, NULL, NULL)) {
+        && can_fall_through(fn.entry)) {
         if (fn.returned)
             error_at(fn.line, "function '%s' can finish without returning %s",
                      fn.display, type_name(fn.return_type));

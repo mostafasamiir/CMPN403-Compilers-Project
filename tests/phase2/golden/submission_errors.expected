@@ -132,7 +132,7 @@ Quadruples (incomplete)
 (ENDFUNC, write, -, -)
 Symbol table
 ID Name Kind Type Scope Line Initialized Used Owner Members Signature
-1 x variable int 0 1 1 1 0 0 -
+1 x variable int 0 1 0 1 0 0 -
 2 set function - 0 2 1 0 0 1 ()
 3 C class - 0 4 1 0 0 2 -
 4 ping method - 2 4 1 0 3 3 ()

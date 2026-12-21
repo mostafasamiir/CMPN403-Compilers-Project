@@ -78,7 +78,7 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 5 ping method - 3 6 1 0 4 4 ()
 6 obj object C 0 7 1 1 0 0 -
 7 create function - 0 8 1 0 0 5 ()
-8 step variable int 0 11 1 1 0 0 -
+8 step variable int 0 11 0 1 0 0 -
 9 i variable int 6 12 1 1 0 0 -
 10 y variable int 0 13 1 1 0 0 -
 11 choose function int 0 16 1 0 0 10 (bool)

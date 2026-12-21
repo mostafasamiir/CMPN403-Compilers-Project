@@ -1,6 +1,7 @@
 line 10: semantic error: variable 'v' is used before being initialized
+line 12: semantic error: variable 'v' is used before being initialized
 Syntax errors: 0
-Semantic errors: 1
+Semantic errors: 2
 Quadruples (incomplete)
 (=, true, -, ready)
 (JF, ready, -, $L1)
@@ -10,6 +11,12 @@ Quadruples (incomplete)
 (JF, ready, -, $L2)
 (=, 1, -, v)
 (LABEL, -, -, $L2)
+(JF, ready, -, $L3)
+(=, 2, -, v)
+(JMP, -, -, $L4)
+(LABEL, -, -, $L3)
+(=, 3, -, v)
+(LABEL, -, -, $L4)
 (=, v, -, b)
 (+, b, 1, b)
 Symbol table
@@ -17,4 +24,4 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 1 v variable int 0 4 1 1 0 0 -
 2 ready variable bool 0 5 1 1 0 0 -
 3 v variable int 1 7 1 1 0 0 -
-4 b variable int 0 12 1 1 0 0 -
+4 b variable int 0 14 1 1 0 0 -

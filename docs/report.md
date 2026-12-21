@@ -392,7 +392,9 @@ Type rules:
 - `<` `<=` `>` `>=` need two numbers or two `char`s. `==` and `!=` need two numbers or two values of the same type.
 - `&&`, `||` and `!` need `bool`.
 
-Defining a function leaves the caller's globals unchanged. A successful call initializes a global if every returning path writes it. Writes inside a known skipped `if` arm or a known zero-iteration `while` or `for` loop leave outer variables unchanged. For unknown conditions, ordinary assignments still count in source order, so a conditional write may count even if the branch never runs.
+At each point where control paths meet, a variable or object must be initialized on every path that reaches that point. For example, `if (flag) then x = 1;` leaves a previously unset `x` unsafe to read when `flag` is unknown. Adding `else x = 2;` guarantees a value. An arm ending in `return` cannot reach the following statement. Defining a function leaves the caller's globals unchanged. A successful call initializes a global if every returning path writes it.
+
+The compiler follows the jumps in the quadruples, using known Boolean results and considering both outcomes of unknown tests. An unknown `while` or `for` condition permits zero iterations. A `repeat` body runs at least once. Switch analysis includes direct case entry, fall-through, unmatched selectors and breaks. The compiler does not infer values of mutable variables or correlations between separate tests.
 
 The compiler checks a `for` update after analyzing the body. A previously unset variable must receive a value on every path reaching its update read, including paths through `continue`. A failed operand suppresses follow-up type errors in the enclosing expression. See [`types.md`](types.md) and [`declarations_expressions.md`](declarations_expressions.md).
 
@@ -543,7 +545,7 @@ The golden tests for declarations and expressions cover:
 - variables written but never read (`unread`);
 - `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
-Run all 54 checks with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 50 program fixtures (11 syntax-valid, 11 syntax-invalid, 28 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls.
+Run all 55 checks with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 51 program fixtures (11 syntax-valid, 11 syntax-invalid, 29 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls.
 
 The `submission_valid` and `submission_errors` fixtures check global writes across calls, skipped assignments and reads in loop updates. They also verify that a switch requires a value even with only a default label, and that both Boolean cases cover all possible values without a default. For a file-based demonstration, run the compiler on these inputs from the repository root.
 
@@ -563,7 +565,7 @@ The golden tests for scopes and control flow cover:
 - `switch` tests, fall-through and `default` (`switch`);
 - every control-flow semantic check (`control_errors`);
 - recovery from a syntax error in a nested block (`block_recovery`);
-- initialization on a conditional path and an inner name hiding an outer one (`conditional_init`);
+- conditional initialization and shadowing (`conditional_init`), plus early returns, objects, global writes, loop exits and switch paths (`definite_init`);
 - a combined example with declarations, a class and method calls inside nested loops, `switch`, `break`/`continue` and a shadowed name (`combined`).
 
 The golden tests for functions, classes and objects (plus the module test `tests/phase2/classes.c`):

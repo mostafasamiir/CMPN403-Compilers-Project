@@ -154,7 +154,8 @@ Every block, `if`, loop and `switch` that is still open sits on a **stack**, wit
 - A name declared in an inner block **hides** the outer one only inside that block. Quadruples write the inner one as `name#ID`, its symbol ID.
 - Two sibling blocks have separate scopes, so both can declare `y`.
 - After `}`, the outer name is visible again. Closed scopes stay in the printed symbol table.
-- A known false `if`, `while` or `for` condition prevents body writes from initializing outer bindings. A known true `if` skips the effects of its `else`. Unknown conditions retain source-order tracking (`conditional_init.txt`).
+- A variable or object is definitely initialized at a join if every path reaching it writes the binding or it was already initialized. The compiler follows both outcomes of an unknown test and only the possible outcome of a known test. Each `if` arm starts with the same incoming state. An arm that returns does not reach the next statement (`conditional_init.txt`, `definite_init.txt`).
+- An unknown `while` or `for` test allows zero iterations. A `repeat` runs its body at least once. The compiler checks `continue` paths before the `until` test and `break` paths at the loop exit. Switch bodies account for direct entry and fall-through. A missing default leaves a possible unmatched path unless the cases cover the selector.
 - A `for` update cannot initialize the first iteration's body. If the update reads an unset variable, the compiler checks every path reaching the update, including `continue`. A path ending in `break` or `return` skips the update.
 - A `switch` requires a value, even with only a `default`. For a Boolean selector, `case true` and `case false` cover both values in either order. A reachable `break` can still lead to a missing return.
 

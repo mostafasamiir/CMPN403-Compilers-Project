@@ -1,5 +1,5 @@
-// Initialization on a conditional path (Mostafa + Amira). The agreed policy
-// tracks initialization in source order: a value stored in one branch counts.
+// Definite initialization across branches (Mostafa + Amira).
+// The compiler does not propagate the value of a mutable Boolean.
 // An inner declaration hides the outer one only inside its block.
 int v;
 bool ready = true;
@@ -9,5 +9,7 @@ if (ready) then {
 }
 v++;                    // error: the outer v has no value yet
 if (ready) then { v = 1; }
-int b = v;              // accepted: v was stored in the then-branch
+v++;                    // error: the condition could skip the assignment
+if (ready) then { v = 2; } else { v = 3; }
+int b = v;              // both paths assigned the outer v
 b++;

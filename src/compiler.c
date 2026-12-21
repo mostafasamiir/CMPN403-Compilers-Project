@@ -88,8 +88,11 @@ Symbol *first_symbol(void) { return symbols; }
  * The extra slot also lets a function retain a terminated list of writes. */
 static bool include_unset(const Symbol *s, bool globals_only)
 {
-    return !s->initialized && (!globals_only ||
-        (!s->scope->parent && (s->kind == VARIABLE || s->kind == OBJECT)));
+    if (s->initialized || (s->kind != VARIABLE && s->kind != OBJECT)) return false;
+    if (globals_only) return !s->scope->parent;
+    for (Scope *scope = active; scope; scope = scope->parent)
+        if (s->scope == scope) return true;
+    return false;
 }
 
 Symbol **uninitialized_symbols(bool globals_only, size_t *count)
