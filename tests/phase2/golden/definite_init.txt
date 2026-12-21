@@ -1,0 +1,39 @@
+class Item { function use() {} }
+int global;
+function fill(bool b) {
+    if (b) then { global = 1; return; }
+    else { global = 2; return; }
+}
+function int choose(bool b) {
+    int n;
+    if (b) then return 1; else n = 2;
+    return n;
+}
+function paths(bool b, int tag) {
+    int x, y, z, w, a, k;
+    Item item;
+    if (b) then x = 1; else x++;
+    x++;
+    if (b) then item = new Item();
+    item.use();
+    if (b) then fill(b);
+    global++;
+    fill(b);
+    global++;
+    while (b) { y = 1; break; }
+    y++;
+    while (true) { if (b) then { y = 1; break; } else continue; }
+    y++;
+    repeat { if (b) then break; z = 1; } until (b);
+    z++;
+    repeat { if (b) then continue; w = 1; } until (w > 0);
+    repeat { w = 1; } until (b);
+    w++;
+    switch (tag) { case 1: a = 1; break; case 2: a++; break; }
+    a++;
+    switch (tag) { case 1: case 2: a = 2; break; default: a = 3; }
+    a++;
+    switch (b) { case true: k = 1; break; case false: k = 2; }
+    k++;
+}
+global++;

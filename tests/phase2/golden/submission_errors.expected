@@ -1,0 +1,154 @@
+line 3: semantic error: variable 'x' is used before being initialized
+line 7: semantic error: object 'obj' is used before being initialized
+line 9: semantic error: variable 'x' is used before being initialized
+line 11: semantic error: variable 'x' is used before being initialized
+line 13: semantic error: variable 'x' is used before being initialized
+line 15: semantic error: variable 'x' is used before being initialized
+line 18: semantic error: variable 'x' is used before being initialized
+line 20: semantic error: variable 'x' is used before being initialized
+line 22: semantic error: switch expression must produce a value
+line 23: semantic error: switch expression must produce a value
+line 24: semantic error: function 'partial' can finish without returning int
+line 25: semantic error: function 'broken' can finish without returning int
+line 30: semantic error: variable 'skipped' is used before being initialized
+line 32: semantic error: type mismatch in initializer of 'rejected': expected bool, got int
+line 33: semantic error: variable 'skipped' is used before being initialized
+line 14: warning: variable 'i' is declared but never used
+line 32: warning: variable 'rejected' is declared but never used
+Syntax errors: 0
+Semantic errors: 15
+Quadruples (incomplete)
+(FUNC, set, -, -)
+(=, 1, -, x)
+(ENDFUNC, set, -, -)
+(CLASS, C, -, -)
+(FUNC, C.ping, -, -)
+(ENDFUNC, C.ping, -, -)
+(ENDCLASS, C, -, -)
+(FUNC, create, -, -)
+(NEW, C, -, $t1)
+(=, $t1, -, obj)
+(ENDFUNC, create, -, -)
+(JF, false, -, $L1)
+(=, 1, -, x)
+(LABEL, -, -, $L1)
+(JF, true, -, $L2)
+(JMP, -, -, $L3)
+(LABEL, -, -, $L2)
+(=, 2, -, x)
+(LABEL, -, -, $L3)
+(LABEL, -, -, $L4)
+(JF, false, -, $L5)
+(=, 3, -, x)
+(JMP, -, -, $L4)
+(LABEL, -, -, $L5)
+(=, 0, -, i)
+(LABEL, -, -, $L6)
+(JF, false, -, $L9)
+(JMP, -, -, $L8)
+(LABEL, -, -, $L7)
+(=, 5, -, x)
+(JMP, -, -, $L6)
+(LABEL, -, -, $L8)
+(=, 4, -, x)
+(JMP, -, -, $L7)
+(LABEL, -, -, $L9)
+(FUNC, maybe, -, -)
+(FORMAL, flag, -, -)
+(JF, flag, -, $L10)
+(RETURN, -, -, -)
+(LABEL, -, -, $L10)
+(=, 7, -, x)
+(ENDFUNC, maybe, -, -)
+(PARAM, true, -, -)
+(CALL, maybe, 1, -)
+(=, true, -, skip)
+(=, 0, -, j)
+(LABEL, -, -, $L11)
+(<, j, 2, $t2)
+(JF, $t2, -, $L14)
+(JMP, -, -, $L13)
+(LABEL, -, -, $L12)
+(JMP, -, -, $L11)
+(LABEL, -, -, $L13)
+(+, j, 1, j)
+(JF, skip, -, $L15)
+(JMP, -, -, $L12)
+(LABEL, -, -, $L15)
+(=, 1, -, x)
+(JMP, -, -, $L12)
+(LABEL, -, -, $L14)
+(FUNC, ping, -, -)
+(ENDFUNC, ping, -, -)
+(CALL, ping, 0, -)
+(LABEL, -, -, $L17)
+(JMP, -, -, $L16)
+(LABEL, -, -, $L16)
+(CALL, ping, 0, -)
+(JF, -, -, $L20)
+(LABEL, -, -, $L19)
+(JMP, -, -, $L18)
+(LABEL, -, -, $L20)
+(LABEL, -, -, $L18)
+(FUNC, partial, -, -)
+(FORMAL, flag#14, -, -)
+(==, flag#14, true, $t3)
+(JF, $t3, -, $L23)
+(LABEL, -, -, $L22)
+(RETURN, 1, -, -)
+(LABEL, -, -, $L23)
+(LABEL, -, -, $L21)
+(ENDFUNC, partial, -, -)
+(FUNC, broken, -, -)
+(FORMAL, flag#16, -, -)
+(==, flag#16, true, $t4)
+(JF, $t4, -, $L26)
+(LABEL, -, -, $L25)
+(JMP, -, -, $L24)
+(JMP, -, -, $L27)
+(LABEL, -, -, $L26)
+(==, flag#16, false, $t5)
+(JF, $t5, -, $L28)
+(LABEL, -, -, $L27)
+(RETURN, 2, -, -)
+(LABEL, -, -, $L28)
+(LABEL, -, -, $L24)
+(ENDFUNC, broken, -, -)
+(=, 0, -, k)
+(LABEL, -, -, $L29)
+(<, k, 1, $t6)
+(JF, $t6, -, $L32)
+(JMP, -, -, $L31)
+(LABEL, -, -, $L30)
+(=, 1, -, skipped)
+(JMP, -, -, $L29)
+(LABEL, -, -, $L31)
+(JMP, -, -, $L32)
+(JMP, -, -, $L30)
+(LABEL, -, -, $L32)
+(FUNC, write, -, -)
+(=, 2, -, skipped)
+(RETURN, 1, -, -)
+(ENDFUNC, write, -, -)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 x variable int 0 1 0 1 0 0 -
+2 set function - 0 2 1 0 0 1 ()
+3 C class - 0 4 1 0 0 2 -
+4 ping method - 2 4 1 0 3 3 ()
+5 obj object C 0 5 0 1 0 0 -
+6 create function - 0 6 1 0 0 4 ()
+7 i variable int 9 14 1 0 0 0 -
+8 maybe function - 0 16 1 0 0 11 (bool)
+9 flag parameter bool 11 16 1 1 0 0 -
+10 skip variable bool 0 19 1 1 0 0 -
+11 j variable int 12 20 1 1 0 0 -
+12 ping function - 0 21 1 0 0 14 ()
+13 partial function int 0 24 1 0 0 15 (bool)
+14 flag parameter bool 15 24 1 1 0 0 -
+15 broken function int 0 25 1 0 0 16 (bool)
+16 flag parameter bool 16 25 1 1 0 0 -
+17 skipped variable int 0 28 0 1 0 0 -
+18 k variable int 17 29 1 1 0 0 -
+19 write function int 0 31 1 0 0 19 ()
+20 rejected variable bool 0 32 0 0 0 0 -

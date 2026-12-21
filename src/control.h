@@ -29,6 +29,12 @@ void use_scope_for_body(void);
  * scope and forget every unfinished if, loop and switch. */
 void reset_control(void);
 
+bool can_fall_through(const Quad *entry);
+/* Update initialization flags for bindings unset on entry. Function
+ * summaries count returns as exits, ordinary joins exclude them. */
+void definite_writes(const Quad *entry, Symbol **unset, size_t count, bool include_returns);
+bool defer_step_read(Symbol *symbol, int line);
+
 /* ---- if-then-else ----------------------------------------------- */
 void if_test(int line, Expr cond);   /* after `if (cond) then` */
 void if_else(void);                  /* at `else`              */
@@ -52,7 +58,7 @@ void for_body(void);                 /* after the step, at `)` */
 void for_end(void);                  /* after the body         */
 
 /* ---- switch ----------------------------------------------------- */
-void switch_begin(Expr value);       /* after `switch (value)` */
+void switch_begin(int line, Expr value);
 void case_begin(void);               /* at `case`              */
 void case_test(int line, Expr value);/* after `case value:`    */
 void default_label(int line);        /* at `default:`          */

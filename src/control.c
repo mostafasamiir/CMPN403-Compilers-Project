@@ -13,6 +13,12 @@
 
 typedef enum { BLOCK, IF, LOOP, SWITCH } Kind;
 
+typedef struct Read {
+    Symbol *symbol;
+    int line;
+    struct Read *next;
+} Read;
+
 typedef struct Construct {
     Kind kind;
     bool opened_scope;   /* BLOCK and for: did it enter a new scope?   */
@@ -26,8 +32,12 @@ typedef struct Construct {
     bool has_default;    /* SWITCH: a `default:` was seen              */
     Expr *cases;         /* SWITCH: case values seen */
     size_t case_count, case_capacity;
-    Symbol **step_writes; /* for: initially unset symbols written by the step */
-    size_t step_write_count;
+    Symbol **unset;
+    size_t unset_count;
+    const Quad *entry;
+    bool dead;
+    Read *reads;
+    Quad *step_label, *step_jump, *body_label;
     bool reading_step;
     struct Construct *outer;       /* the construct around this one   */
 } Construct;
@@ -48,28 +58,45 @@ static Construct *push(Kind kind)
     return c;
 }
 
+/* Only bindings unset on entry can change at a join. Keep the marker
+ * before the first instruction, including when the program starts here. */
+static void save_unset(Construct *c)
+{
+    c->entry = mark_quads().tail;
+    c->unset = uninitialized_symbols(false, &c->unset_count);
+}
+
+static void restore_unset(Construct *c)
+{
+    for (size_t i = 0; i < c->unset_count; ++i)
+        c->unset[i]->initialized = false;
+}
+
 static void pop(void)
 {
     Construct *c = top;
     if (!c) return;
-    if (c->reading_step)
-        for (size_t i = 0; i < c->step_write_count; ++i)
-            c->step_writes[i]->initialized = false;
     if (c->opened_scope) leave_scope();
     top = c->outer;
     free(c->cases);
-    free(c->step_writes);
+    free(c->unset);
+    while (c->reads) {
+        Read *read = c->reads;
+        c->reads = read->next;
+        free(read);
+    }
     free(c);
 }
 
-static void label(const char *name) { emit("LABEL", NULL, NULL, name); }
-static void jump(const char *name)  { emit("JMP", NULL, NULL, name); }
+static Quad *label(const char *name) { return emit("LABEL", NULL, NULL, name); }
+static Quad *jump(const char *name)  { return emit("JMP", NULL, NULL, name); }
 
-static void jump_false(Expr condition, const char *target)
+static int jump_false(Expr condition, const char *target)
 {
     Quad *q = emit("JF", condition.place, NULL, target);
     if (condition.type.kind == TYPE_BOOL && condition.literal_text)
         q->branch_truth = strcmp(condition.literal_text, "true") == 0 ? 1 : -1;
+    return q->branch_truth;
 }
 
 /* Conditions must be bool. An expression that already failed a check
@@ -81,6 +108,138 @@ static void check_condition(int line, const char *construct, Expr cond)
     snprintf(message, sizeof message, "condition of '%s' must be bool, got %s",
              construct, type_name(cond.type));
     semantic_error(line, message);
+}
+
+/* Build the graph once per join, then reuse it for every unset binding.
+ * Index count denotes fall-through. Missing labels are jumps out of
+ * the fragment, such as a break targeting an enclosing loop. */
+typedef struct {
+    const char *name;
+    size_t index;
+} Label;
+
+typedef struct {
+    const Quad *quad;
+    size_t target;
+    bool next, visited;
+} Node;
+
+typedef struct {
+    Node *nodes;
+    size_t *pending;
+    size_t count;
+} Flow;
+
+static int compare_labels(const void *a, const void *b)
+{
+    return strcmp(((const Label *)a)->name, ((const Label *)b)->name);
+}
+
+static Flow build_flow(const Quad *entry, const char *step, bool include_returns)
+{
+    const Quad *first = entry ? entry->next : first_quad();
+    size_t count = 0;
+    for (const Quad *q = first; q; q = q->next) ++count;
+    Node *nodes = calloc(count + 1, sizeof *nodes);
+    size_t *pending = calloc(count + 1, sizeof *pending);
+    Label *labels = calloc(count + 1, sizeof *labels);
+    if (!nodes || !pending || !labels) {
+        fputs("Out of memory\n", stderr);
+        exit(EXIT_FAILURE);
+    }
+    size_t n = 0, index = 0;
+    for (const Quad *q = first; q; q = q->next, ++index) {
+        nodes[index].quad = q;
+        if (strcmp(q->op, "LABEL") == 0)
+            labels[n++] = (Label){q->result, index};
+    }
+    qsort(labels, n, sizeof *labels, compare_labels);
+    for (size_t i = 0; i < count; ++i) {
+        const Quad *q = nodes[i].quad;
+        nodes[i].target = count + 1; /* no branch */
+        if (strcmp(q->op, "RETURN") == 0) {
+            if (include_returns) nodes[i].target = count;
+            continue;
+        }
+        bool jump = strcmp(q->op, "JMP") == 0;
+        bool conditional = strcmp(q->op, "JF") == 0;
+        nodes[i].next = !jump && (!conditional || q->branch_truth != -1);
+        if (jump || (conditional && q->branch_truth != 1)) {
+            Label key = {q->result, 0};
+            const Label *target = bsearch(&key, labels, n, sizeof *labels, compare_labels);
+            if (target) nodes[i].target = target->index;
+            else if (step && strcmp(q->result, step) == 0)
+                nodes[i].target = count; /* continue reaches the for update */
+        }
+    }
+    free(labels);
+    return (Flow){nodes, pending, count};
+}
+
+static void free_flow(Flow flow)
+{
+    free(flow.pending);
+    free(flow.nodes);
+}
+
+static bool writes(const Quad *q, const Symbol *symbol)
+{
+    if (q->written == symbol) return true;
+    if (q->callee && q->callee->initializes)
+        for (Symbol **p = q->callee->initializes; *p; ++p)
+            if (*p == symbol) return true;
+    return false;
+}
+
+static bool reaches(Flow flow, const Symbol *without_write)
+{
+    Node *nodes = flow.nodes;
+    for (size_t i = 0; i <= flow.count; ++i) nodes[i].visited = false;
+    size_t size = 1;
+    flow.pending[0] = 0;
+    nodes[0].visited = true;
+    while (size) {
+        size_t i = flow.pending[--size];
+        if (i == flow.count) return true;
+        if (without_write && writes(nodes[i].quad, without_write)) continue;
+        size_t target = nodes[i].target;
+        if (target <= flow.count && !nodes[target].visited) {
+            nodes[target].visited = true;
+            flow.pending[size++] = target;
+        }
+        if (nodes[i].next && !nodes[i + 1].visited) {
+            nodes[i + 1].visited = true;
+            flow.pending[size++] = i + 1;
+        }
+    }
+    return false;
+}
+
+bool can_fall_through(const Quad *entry)
+{
+    Flow flow = build_flow(entry, NULL, false);
+    bool result = reaches(flow, NULL);
+    free_flow(flow);
+    return result;
+}
+
+/* A binding is definite precisely when the join is reachable, but
+ * becomes unreachable after cutting every path at its first write. */
+void definite_writes(const Quad *entry, Symbol **unset, size_t count, bool include_returns)
+{
+    if (!count) return;
+    Flow flow = build_flow(entry, NULL, include_returns);
+    bool reachable = reaches(flow, NULL);
+    for (size_t i = 0; i < count; ++i) {
+        Symbol *s = unset[i];
+        s->initialized = reachable && !reaches(flow, s);
+    }
+    free_flow(flow);
+}
+
+static void merge_paths(Construct *c)
+{
+    definite_writes(c->entry, c->unset, c->unset_count, false);
 }
 
 /* ---- Blocks and scopes ------------------------------------------ */
@@ -102,7 +261,10 @@ void use_scope_for_body(void) { reuse_scope = true; }
 
 void reset_control(void)
 {
-    while (top) pop();
+    while (top) {
+        restore_unset(top);
+        pop();
+    }
     while (current_scope()->parent) leave_scope();
     reuse_scope = false;
 }
@@ -122,11 +284,13 @@ void if_test(int line, Expr cond)
     check_condition(line, "if", cond);
     Construct *c = push(IF);
     c->next = new_label();
+    save_unset(c);
     jump_false(cond, c->next);
 }
 
 void if_else(void)
 {
+    restore_unset(top);
     top->end = new_label();
     jump(top->end);
     label(top->next);
@@ -135,6 +299,7 @@ void if_else(void)
 void if_end(void)
 {
     label(top->end ? top->end : top->next);
+    merge_paths(top);
     pop();
 }
 
@@ -160,6 +325,7 @@ void while_begin(void)
 void while_test(int line, Expr cond)
 {
     check_condition(line, "while", cond);
+    save_unset(top);
     jump_false(cond, top->end);
 }
 
@@ -167,6 +333,7 @@ void while_end(void)
 {
     jump(top->start);
     label(top->end);
+    merge_paths(top);
     pop();
 }
 
@@ -183,19 +350,25 @@ void while_end(void)
 void repeat_begin(void)
 {
     Construct *c = push(LOOP);
+    save_unset(c);
     c->start = new_label();
     c->step = new_label();
     c->end = new_label();
     label(c->start);
 }
 
-void repeat_until(void) { label(top->step); }
+void repeat_until(void)
+{
+    label(top->step);
+    merge_paths(top); /* continue can bypass part of the body */
+}
 
 void repeat_end(int line, Expr cond)
 {
     check_condition(line, "repeat-until", cond);
     jump_false(cond, top->start);
     label(top->end);
+    merge_paths(top);
     pop();
 }
 
@@ -231,53 +404,56 @@ void for_begin(void)
 
 void for_condition(void) { label(top->start); }
 
+bool defer_step_read(Symbol *symbol, int line)
+{
+    if (!top || !top->reading_step) return false;
+    Read *read = malloc(sizeof *read);
+    if (!read) {
+        fputs("Out of memory\n", stderr);
+        exit(EXIT_FAILURE);
+    }
+    *read = (Read){symbol, line, top->reads};
+    top->reads = read;
+    return true;
+}
+
 void for_step(int line, Expr cond)
 {
     check_condition(line, "for", cond);
-    jump_false(cond, top->end);
+    save_unset(top);
+    top->dead = jump_false(cond, top->end) == -1;
     jump(top->body);
-    label(top->step);
+    top->step_label = label(top->step);
     top->reading_step = true;
-    /* The parser reads the step ahead of the body. Remember which
-     * symbols are unset so those writes cannot affect the first iteration. */
-    size_t count = 0;
-    for (Symbol *s = first_symbol(); s; s = s->next)
-        if (!s->initialized) ++count;
-    if (count) {
-        top->step_writes = calloc(count, sizeof *top->step_writes);
-        if (!top->step_writes) {
-            fputs("Out of memory\n", stderr);
-            exit(EXIT_FAILURE);
-        }
-        for (Symbol *s = first_symbol(); s; s = s->next)
-            if (!s->initialized) top->step_writes[top->step_write_count++] = s;
-    }
 }
 
 void for_body(void)
 {
-    size_t writes = 0;
-    for (size_t i = 0; i < top->step_write_count; ++i) {
-        Symbol *s = top->step_writes[i];
-        if (s->initialized) {
-            s->initialized = false;
-            top->step_writes[writes++] = s;
-        }
-    }
-    top->step_write_count = writes;
+    /* Keep the step's writes separate from the first body iteration. */
+    restore_unset(top);
     top->reading_step = false;
-    jump(top->start);
-    label(top->body);
+    top->step_jump = jump(top->start);
+    top->body_label = label(top->body);
 }
 
 void for_end(void)
 {
-    /* Apply the step's writes after checking the body, following the
-     * existing source-order policy for code after the completed loop. */
-    for (size_t i = 0; i < top->step_write_count; ++i)
-        top->step_writes[i]->initialized = true;
+    bool valid = true;
+    Flow flow = {0};
+    if (!top->dead && top->reads) flow = build_flow(top->body_label, top->step, false);
+    for (Read *read = top->reads; read; read = read->next) {
+        Symbol *s = read->symbol;
+        if (flow.nodes && reaches(flow, s)) {
+            semantic_error(read->line, save_format("%s '%s' is used before being initialized",
+                           s->kind == OBJECT ? "object" : "variable", s->name));
+            valid = false;
+        }
+    }
+    free_flow(flow);
+    if (!valid) discard_between(top->step_label, top->step_jump);
     jump(top->step);
     label(top->end);
+    merge_paths(top);
     pop();
 }
 
@@ -303,9 +479,14 @@ void for_end(void)
  *   break -> Lend
  */
 
-void switch_begin(Expr value)
+void switch_begin(int line, Expr value)
 {
     Construct *c = push(SWITCH);
+    save_unset(c);
+    if (value.type.kind == TYPE_VOID) {
+        semantic_error(line, "switch expression must produce a value");
+        value = failed_expr();
+    }
     c->value = value;
     c->end = new_label();
 }
@@ -320,6 +501,7 @@ static void new_case_body(void)
     if (c->next) {
         label(c->next);
         c->next = NULL;
+        merge_paths(c); /* only failed tests reach the next case expression */
     }
     c->labels++;
 }
@@ -368,9 +550,20 @@ void case_test(int line, Expr value)
     }
 
     Expr equal = binary_expr(line, "==", c->value, value);
+    /* After one Boolean literal fails, its opposite is exhaustive. */
+    if (c->value.type.kind == TYPE_BOOL && value.type.kind == TYPE_BOOL
+        && value.literal_text && !equal.literal_text) {
+        for (size_t i = 0; i < c->case_count; ++i) {
+            Expr prior = c->cases[i];
+            if (prior.type.kind == TYPE_BOOL && prior.literal_text
+                && strcmp(prior.literal_text, value.literal_text) != 0)
+                equal.literal_text = "true";
+        }
+    }
     c->next = new_label();
     jump_false(equal, c->next);
     label(c->body);
+    merge_paths(c); /* direct match or fall-through */
 }
 
 void default_label(int line)
@@ -380,12 +573,14 @@ void default_label(int line)
     c->has_default = true;
     new_case_body();
     label(c->body);
+    merge_paths(c);
 }
 
 void switch_end(void)
 {
     if (top->next) label(top->next);
     label(top->end);
+    merge_paths(top);
     pop();
 }
 

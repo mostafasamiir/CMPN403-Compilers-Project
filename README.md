@@ -25,7 +25,7 @@ Phase II task ownership is listed in [`WORKLOAD_PHASE2.md`](WORKLOAD_PHASE2.md).
 - Functions
 - Classes and objects: class declarations, attributes, methods, object instantiation, `.` access, method calls, and constructors (optional)
 
-The full syntax is in [`docs/language_spec.md`](docs/language_spec.md), and every token is listed in [`docs/tokens.md`](docs/tokens.md). The [draft Phase II report](docs/report.md) covers the current implementation and remaining integration work.
+The full syntax is in [`docs/language_spec.md`](docs/language_spec.md), and every token is listed in [`docs/tokens.md`](docs/tokens.md). The [Phase II submission report](docs/report.md) covers the implementation, quadruples, semantic checks and demonstration inputs.
 
 ---
 
@@ -53,7 +53,7 @@ Project/
 │   ├── declarations_expressions.md   # Member 2's section
 │   ├── control_flow_blocks.md        # Member 3's section
 │   ├── functions_classes.md          # Member 4's section
-│   └── report.md                     # Phase II submission report (draft)
+│   └── report.md                     # Phase II submission report
 ├── Makefile                 # build and test (Linux / WSL): make, make test, make clean
 ├── build.bat                # build (Windows)
 ├── run_tests.bat            # run every test (Windows)
@@ -231,7 +231,7 @@ Both build what they need first, then run the same checks:
 | Invalid programs | `tests/invalid/` | the compiler exits with code 1 |
 | Exact-output tests | `tests/phase2/golden/` | output and exit code match `NAME.expected` exactly |
 
-Both runners exit with code 0 on success. Windows currently ends with `Passed: 48  Failed: 0`. That total counts 11 valid syntax fixtures, 11 invalid syntax fixtures and 26 exact-output programs. The three module tests and the recovery check run separately, for 52 checks overall. Linux prints individual results and stops on failure.
+Both runners exit with code 0 on success. Windows currently ends with `Passed: 51  Failed: 0`. That total counts 11 valid syntax fixtures, 11 invalid syntax fixtures and 29 exact-output programs. The three module tests and the recovery check run separately, for 55 checks overall. Linux prints individual results and stops on failure.
 
 **Linux tests from Windows.** With WSL and the Linux tools installed, run this from the project folder in PowerShell:
 

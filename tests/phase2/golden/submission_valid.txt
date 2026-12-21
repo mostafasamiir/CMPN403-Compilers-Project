@@ -1,0 +1,21 @@
+int x;
+function set() { x = 1; }
+function init() { set(); }
+init();
+x++;
+class C { function ping() {} }
+C obj;
+function create() { obj = new C(); }
+create();
+obj.ping();
+int step;
+for (int i = 0; i < 1; step++) { step = 1; i++; }
+int y;
+if (false) then { } else { y = 2; }
+y++;
+function int choose(bool flag) {
+    switch (flag) { case true: return 1; case false: return 0; }
+}
+function int reversed(bool flag) {
+    switch (flag) { case false: return 0; case true: return 1; }
+}

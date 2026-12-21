@@ -164,7 +164,7 @@ The grammar actions in this section call [`src/semantics.c`](../src/semantics.c)
 
 - **Errors are reported once.** An expression that already failed is passed on as "error" and causes no further messages.
 - **Unused variables are a warning.** They're printed but not counted, so they don't make the run fail. Only reads count as uses, so a variable that is only ever assigned is still reported. `x++` and `x += e` read the old value, so they count as uses.
-- **Initialization is checked in source order:** a variable counts as set once an earlier assignment sets it, even inside an `if`. Writes in a `for` step are applied after checking its body. Full path-by-path checking is beyond this policy.
+- **Definite initialization** requires a write on every path reaching a read. For example, after `int x; if (flag) then x = 1;` the compiler rejects `x++;` when `flag` is unknown. Adding `else x = 2;` makes the read valid. Shadowed declarations are distinct bindings. Function definitions preserve global initialization state until a call guarantees a write. See [control flow](control_flow_blocks.md) and [functions](functions_classes.md).
 
 ### Quadruples
 

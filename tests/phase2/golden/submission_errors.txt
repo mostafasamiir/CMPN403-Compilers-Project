@@ -1,0 +1,33 @@
+int x;
+function set() { x = 1; }
+x++;
+class C { function ping() {} }
+C obj;
+function create() { obj = new C(); }
+obj.ping();
+if (false) then { x = 1; }
+x++;
+if (true) then { } else { x = 2; }
+x++;
+while (false) { x = 3; }
+x++;
+for (int i = 0; false; x = 5) { x = 4; }
+x++;
+function maybe(bool flag) { if (flag) then return; x = 7; }
+maybe(true);
+x++;
+bool skip = true;
+for (int j = 0; j < 2; x++) { j++; if (skip) then continue; x = 1; }
+function ping() {}
+switch (ping()) { default: break; }
+switch (ping()) { case 1: break; }
+function int partial(bool flag) { switch (flag) { case true: return 1; } }
+function int broken(bool flag) {
+    switch (flag) { case true: break; case false: return 2; }
+}
+int skipped;
+for (int k = 0; k < 1; skipped = 1) { break; }
+skipped++;
+function int write() { skipped = 2; return 1; }
+bool rejected = write();
+skipped++;

@@ -84,6 +84,30 @@ void leave_scope(void)
 
 Symbol *first_symbol(void) { return symbols; }
 
+/* Snapshot unset bindings before parsing a branch, loop or definition.
+ * The extra slot also lets a function retain a terminated list of writes. */
+static bool include_unset(const Symbol *s, bool globals_only)
+{
+    if (s->initialized || (s->kind != VARIABLE && s->kind != OBJECT)) return false;
+    if (globals_only) return !s->scope->parent;
+    for (Scope *scope = active; scope; scope = scope->parent)
+        if (s->scope == scope) return true;
+    return false;
+}
+
+Symbol **uninitialized_symbols(bool globals_only, size_t *count)
+{
+    *count = 0;
+    for (Symbol *s = symbols; s; s = s->next)
+        if (include_unset(s, globals_only)) ++*count;
+    if (!*count) return NULL;
+    Symbol **result = allocate((*count + 1) * sizeof *result);
+    size_t i = 0;
+    for (Symbol *s = symbols; s; s = s->next)
+        if (include_unset(s, globals_only)) result[i++] = s;
+    return result;
+}
+
 Symbol *find_in_scope(const Scope *scope, const char *name)
 {
     for (Symbol *s = symbols; s; s = s->next)
@@ -123,14 +147,41 @@ const Quad *first_quad(void) { return quads; }
 
 QuadMark mark_quads(void) { return (QuadMark){last_quad, temps}; }
 
-void discard_quads_since(QuadMark mark)
+void record_call(Quad *call, const Symbol *callee)
 {
-    Quad **link = mark.tail ? &mark.tail->next : &quads;
-    while (*link) {
+    call->callee = callee;
+    if (!callee->initializes) return;
+    size_t count = 0;
+    for (Symbol **p = callee->initializes; *p; ++p)
+        if (!(*p)->initialized) ++count;
+    if (!count) return;
+    call->undo = allocate((count + 1) * sizeof *call->undo);
+    size_t i = 0;
+    for (Symbol **p = callee->initializes; *p; ++p)
+        if (!(*p)->initialized) {
+            call->undo[i++] = *p;
+            (*p)->initialized = true;
+        }
+}
+
+/* A rejected step is removed after its body has been checked. Its
+ * initialization effects have already been undone before the body. */
+void discard_between(Quad *before, Quad *after)
+{
+    Quad **link = before ? &before->next : &quads;
+    while (*link != after) {
         Quad *q = *link;
         *link = q->next;
+        if (!after && q->undo)
+            for (Symbol **p = q->undo; *p; ++p) (*p)->initialized = false;
+        free(q->undo);
         free(q);
     }
+}
+
+void discard_quads_since(QuadMark mark)
+{
+    discard_between(mark.tail, NULL);
     last_quad = mark.tail;
     temps = mark.temps;
 }
@@ -197,12 +248,13 @@ void print_report(FILE *out)
 
 void compiler_cleanup(void)
 {
+    discard_quads_since((QuadMark){0});
     while (symbols) {
         Symbol *next = symbols->next;
+        free(symbols->initializes);
         free(symbols);
         symbols = next;
     }
-    discard_quads_since((QuadMark){0});
     while (scopes) {
         ScopeNode *next = scopes->next;
         free(scopes);

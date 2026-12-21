@@ -71,7 +71,7 @@ The integrated tests in `tests/phase2/golden/` cover the boundaries below. See [
 | Adam + Mostafa | A variable written but never read remains visible in the printed table and receives the agreed unused diagnostic. |
 | Adam + Amira | After a syntax error in a nested block, lookup finds the outer symbol and the next error has the correct line. |
 | Adam + Ali | Two method signatures remain linked to the right classes after their scopes close. |
-| Mostafa + Amira | An inner declaration hides the outer one only inside the block. Check initialization on a conditional path against the agreed policy. |
+| Mostafa + Amira | An inner declaration hides the outer one only inside the block. Verify that every path reaching a read initializes its binding. |
 | Mostafa + Ali | Class fields reuse `var_decl` in class context. For `obj.x = value`, Ali resolves the field, Mostafa checks compatibility, then Ali emits the store. A missing receiver produces one diagnostic. |
 | Amira + Ali | A method body can read its parameters. A nested block can shadow a name. No parameter leaks after the return. |
 
