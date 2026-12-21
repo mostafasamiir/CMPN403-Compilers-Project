@@ -1,0 +1,20 @@
+// Exact matches win, then the fewest widening conversions. Ties are ambiguous.
+class Choice {
+    Choice(float a, float b) { }
+    Choice(float a, int b) { }
+    Choice(int a, int b) { }
+}
+Choice exact = new Choice(1, 2);
+Choice one = new Choice(1.0, 2);
+Choice two = new Choice(1, 2.0);
+class Rank {
+    Rank(float a, float b) { }
+    Rank(int a, float b) { }
+}
+Rank best = new Rank(1, 2);
+class Ambiguous {
+    Ambiguous(float a, int b) { }
+    Ambiguous(int a, float b) { }
+}
+Ambiguous bad = new Ambiguous(1, 2);
+Ambiguous good = new Ambiguous(1, 2.0);

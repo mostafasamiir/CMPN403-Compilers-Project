@@ -29,6 +29,7 @@ typedef struct Symbol {
 typedef struct Quad {
     const char *op, *arg1, *arg2, *result;
     struct Quad *next;
+    int branch_truth;   /* JF only: -1 false, 0 unknown, 1 true */
 } Quad;
 
 /* Returned pointers live until compiler_cleanup(), except discarded quads. */

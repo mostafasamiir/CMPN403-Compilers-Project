@@ -426,10 +426,11 @@ Ordinary statement blocks open and close their own scope. A function body reuses
 | Wrong type written to an attribute | `c.value = "text";` | `type mismatch in assignment to 'value': expected int, got string` |
 | Wrong return type | `return "x";` in an `int` function | `type mismatch in return of 'f': expected int, got string` |
 | Missing return value | `return;` in an `int` function | `function 'f' must return a value of type int` |
+| Reachable path without return | `function int f(bool b) { if (b) then return 1; }` | `function 'f' can finish without returning int` |
 | `return` outside a function | `return 3;` | `'return' is only allowed inside a function` |
 | `this` outside a class | `this.value` | `'this' can only be used inside a class` |
 
-Bonus checks: a constructor with another name than its class, two constructors with the same parameters, writing a `const` attribute, and a typed function with no `return`. The complete list, with every message, is in [`functions_classes.md`](functions_classes.md#5-phase-ii-semantic-checks-and-code-generation). A function or method must be declared before it is called.
+Bonus checks include invalid or duplicate constructors, ambiguous constructor calls, writes to constant attributes, and reachable exits without a return in typed functions. Constructor selection prefers exact types, followed by the fewest widening conversions. For typed functions, the compiler follows control-flow edges, taking known Boolean branches and conservatively considering both outcomes of unknown conditions. See [`functions_classes.md`](functions_classes.md#5-phase-ii-semantic-checks-and-code-generation) for the complete list. A function or method must be declared before it is called.
 
 ### Syntax errors and recovery
 
@@ -540,7 +541,7 @@ The golden tests for declarations and expressions cover:
 - variables written but never read (`unread`);
 - `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
-Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 46 program fixtures (11 syntax-valid, 11 syntax-invalid, 24 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. For a file-based demonstration, run the compiler on these inputs from the repository root.
+Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 48 program fixtures (11 syntax-valid, 11 syntax-invalid, 26 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls. For a file-based demonstration, run the compiler on these inputs from the repository root.
 
 | Input | Syntax errors | Semantic errors | Exit code | What to inspect |
 |---|---:|---:|---:|---|
@@ -580,5 +581,5 @@ The golden tests for functions, classes and objects (plus the module test `tests
 | Error for assigning to a constant | Mostafa | Done |
 | Constructors | Ali | Done: several per class, chosen by their arguments, name checked |
 | `int` to `float` conversion quadruples | Mostafa | Done for expressions, stores, arguments, returns and field stores (`INTTOFLOAT`) |
-| Extra function and constructor checks | Ali | Done: constructor name and duplicate signature, typed function with no `return`, `const` attributes |
+| Extra function and constructor checks | Ali | Done: constructor name and duplicate signature, overload ranking and ambiguity, return-path validation, `const` attributes |
 | Extra control-flow checks (`break`/`continue` outside a loop, duplicate `case`, two `default`s, `case` after `default`) | Amira | Done |

@@ -65,6 +65,13 @@ static void pop(void)
 static void label(const char *name) { emit("LABEL", NULL, NULL, name); }
 static void jump(const char *name)  { emit("JMP", NULL, NULL, name); }
 
+static void jump_false(Expr condition, const char *target)
+{
+    Quad *q = emit("JF", condition.place, NULL, target);
+    if (condition.type.kind == TYPE_BOOL && condition.literal_text)
+        q->branch_truth = strcmp(condition.literal_text, "true") == 0 ? 1 : -1;
+}
+
 /* Conditions must be bool. An expression that already failed a check
  * (TYPE_ERROR) was reported before, so it is not reported again. */
 static void check_condition(int line, const char *construct, Expr cond)
@@ -115,7 +122,7 @@ void if_test(int line, Expr cond)
     check_condition(line, "if", cond);
     Construct *c = push(IF);
     c->next = new_label();
-    emit("JF", cond.place, NULL, c->next);
+    jump_false(cond, c->next);
 }
 
 void if_else(void)
@@ -153,7 +160,7 @@ void while_begin(void)
 void while_test(int line, Expr cond)
 {
     check_condition(line, "while", cond);
-    emit("JF", cond.place, NULL, top->end);
+    jump_false(cond, top->end);
 }
 
 void while_end(void)
@@ -187,7 +194,7 @@ void repeat_until(void) { label(top->step); }
 void repeat_end(int line, Expr cond)
 {
     check_condition(line, "repeat-until", cond);
-    emit("JF", cond.place, NULL, top->start);
+    jump_false(cond, top->start);
     label(top->end);
     pop();
 }
@@ -227,7 +234,7 @@ void for_condition(void) { label(top->start); }
 void for_step(int line, Expr cond)
 {
     check_condition(line, "for", cond);
-    emit("JF", cond.place, NULL, top->end);
+    jump_false(cond, top->end);
     jump(top->body);
     label(top->step);
     top->reading_step = true;
@@ -362,7 +369,7 @@ void case_test(int line, Expr value)
 
     Expr equal = binary_expr(line, "==", c->value, value);
     c->next = new_label();
-    emit("JF", equal.place, NULL, c->next);
+    jump_false(equal, c->next);
     label(c->body);
 }
 

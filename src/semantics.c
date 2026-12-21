@@ -151,6 +151,36 @@ Expr read_variable(const char *name, int line)
 
 /* ---- Operators -------------------------------------------------- */
 
+/* Preserve the known value of comparisons and Boolean operators for
+ * return-path analysis. The emitted quadruples still use temporaries. */
+static const char *known_boolean(const char *op, Expr left, Expr right)
+{
+    if (!left.literal_text || !right.literal_text) return NULL;
+    bool result;
+    if (left.type.kind == TYPE_BOOL && right.type.kind == TYPE_BOOL) {
+        bool a = strcmp(left.literal_text, "true") == 0;
+        bool b = strcmp(right.literal_text, "true") == 0;
+        if (strcmp(op, "&&") == 0) result = a && b;
+        else if (strcmp(op, "||") == 0) result = a || b;
+        else if (strcmp(op, "==") == 0) result = a == b;
+        else if (strcmp(op, "!=") == 0) result = a != b;
+        else return NULL;
+    } else if (type_is_numeric(left.type) && type_is_numeric(right.type)) {
+        double a = strtod(left.literal_text, NULL);
+        double b = strtod(right.literal_text, NULL);
+        if (strcmp(op, "==") == 0) result = a == b;
+        else if (strcmp(op, "!=") == 0) result = a != b;
+        else if (strcmp(op, "<") == 0) result = a < b;
+        else if (strcmp(op, "<=") == 0) result = a <= b;
+        else if (strcmp(op, ">") == 0) result = a > b;
+        else if (strcmp(op, ">=") == 0) result = a >= b;
+        else return NULL;
+    } else {
+        return NULL;
+    }
+    return result ? "true" : "false";
+}
+
 Expr binary_expr(int line, const char *op, Expr left, Expr right)
 {
     Type t = check_binary(line, op, left.type, right.type);
@@ -162,7 +192,7 @@ Expr binary_expr(int line, const char *op, Expr left, Expr right)
         left = convert_to(left, right.type);
     const char *temp = new_temp();
     emit(op, left.place, right.place, temp);
-    return (Expr){t, temp, NULL};
+    return (Expr){t, temp, t.kind == TYPE_BOOL ? known_boolean(op, left, right) : NULL};
 }
 
 Expr unary_expr(int line, const char *op, Expr operand)
@@ -175,6 +205,8 @@ Expr unary_expr(int line, const char *op, Expr operand)
     if (operand.literal_text && strcmp(op, "-") == 0)
         text = operand.literal_text[0] == '-'
             ? operand.literal_text + 1 : save_format("-%s", operand.literal_text);
+    else if (operand.literal_text && strcmp(op, "!") == 0)
+        text = strcmp(operand.literal_text, "true") == 0 ? "false" : "true";
     return (Expr){t, temp, text};
 }
 

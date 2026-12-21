@@ -212,6 +212,7 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 | Class without constructor given arguments | `new Plain(5)` | `class 'Plain' has no constructor, so 'new Plain' takes no arguments` |
 | Constructor arguments (one constructor) | `new Solo("x")` | `type mismatch in argument 1 of 'Solo': expected int, got string` |
 | No constructor fits (several constructors) | `new Counter("one")` | `no constructor of class 'Counter' matches this call with 1 argument` |
+| Equally ranked constructors | `new Pair(1, 2)` with `Pair(float,int)` and `Pair(int,float)` | `ambiguous constructor call for class 'Pair' with 2 arguments` |
 | Undeclared function | `missing(1)` | `undeclared function 'missing'` |
 | Name is not a function | `int x; x();` | `'x' is not a function` |
 | Wrong argument count | `add(1)` | `function 'add' expects 2 arguments, got 1` |
@@ -232,6 +233,7 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 | Missing return value | `function int f() { return; }` | `function 'f' must return a value of type int` |
 | Value returned by a function with no type | `function f() { return 1; }` | `function 'f' returns no value, so 'return' cannot have one` |
 | Typed function without any `return` (bonus) | `function int f() { }` | `function 'f' has no return statement but must return int` |
+| Typed function with a reachable exit without a value | `function int f(bool b) { if (b) then return 1; }` | `function 'f' can finish without returning int` |
 | `return` outside a function | `return 3;` at top level | `'return' is only allowed inside a function` |
 | Using the result of a function with no type | `int v = nothing();` | `type mismatch in initializer of 'v': expected int, got void` |
 
@@ -271,10 +273,10 @@ Example (class above, then `Counter c = new Counter(5); c.value = 7; int g = c.g
 ### Design decisions
 
 - **Declare before use.** A function or method must appear before it is called, as in C. A call to one declared later reports `undeclared function` (or `class has no method`). Recursion works. This single-pass rule follows from generating code while parsing.
-- **Overloading:** functions and methods cannot be overloaded; constructors can, if their parameters differ. The constructor is chosen by the argument count and types (an `int` argument fits a `float` parameter).
+- **Overloading:** functions and methods cannot be overloaded. Constructors can differ in their parameter lists. Among compatible constructors, an exact match wins, followed by the signature requiring the fewest `int`-to-`float` conversions. Equal best scores are ambiguous and rejected before object creation. Invalid duplicate declarations are excluded from selection.
 - **Scopes:** a class opens a member scope and each function or constructor opens a parameter scope inside it. `end_parameters()` calls Amira's `use_scope_for_body()`, so the body's `{` reuses that scope: `function f(int a) { int a; }` reports a duplicate, while a nested `{ int a; }` inside the body shadows the parameter (the inner one prints as `a#N`). Parameters are gone after `}`.
 - **Syntax errors:** when the parser recovers at the top level, `reset_control()` (Amira) closes open blocks and unfinished `if`/loop/`switch` constructs, then `classes_recover()` forgets the discarded function or class (see the `class_recovery` and `methods_recovery` golden tests). The order matters: `reset_control()` first, because it pops each construct and leaves the scopes it opened.
-- **Control flow inside methods:** `if`, loops, `switch`, `break` and `continue` work inside methods and functions with no extra code, because a method body is an ordinary block. `return` inside a loop or `switch` is checked against the function's return type (see `methods_control`).
+- **Control flow inside methods:** `if`, loops, `switch`, `break` and `continue` work inside methods and functions. Typed functions and methods must return a value on every path that can reach their end. The compiler follows jump targets and treats each return as a terminal instruction. Known Boolean conditions, including literal tests and comparisons of numeric literals, take their known branch. Conditions whose value is unknown are conservatively treated as potentially taking either branch. A loop with no reachable exit is valid. See `methods_control` and `return_paths`.
 
 Nothing in Member 4's part is waiting on another member any more.
 

@@ -27,6 +27,8 @@ static struct {
     Type return_type;
     int line;
     bool returned;       /* a return statement was seen */
+    const Quad *entry;   /* FUNC quadruple marks the body's start */
+    int errors_at_entry;
 } fn;
 
 /* Argument values waiting for their call. */
@@ -86,18 +88,26 @@ static const Symbol *param_at(const Symbol *f, int index)
 
 static void build_signature(Symbol *f)
 {
-    char text[512];
+    size_t capacity = 3; /* parentheses and terminator */
+    for (const Symbol *s = first_symbol(); s; s = s->next)
+        if (s->scope == f->members && s->kind == PARAMETER)
+            capacity += strlen(type_name(type_of_symbol(s))) + 1;
+    char *text = malloc(capacity);
+    if (!text) {
+        fputs("Out of memory\n", stderr);
+        exit(EXIT_FAILURE);
+    }
     size_t used = 0;
     text[used++] = '(';
-    for (const Symbol *s = first_symbol(); s && used < sizeof text - 2; s = s->next) {
+    for (const Symbol *s = first_symbol(); s; s = s->next) {
         if (s->scope != f->members || s->kind != PARAMETER) continue;
-        used += (size_t)snprintf(text + used, sizeof text - used, "%s%s",
+        used += (size_t)snprintf(text + used, capacity - used, "%s%s",
                                  text[used - 1] == '(' ? "" : ",", type_name(type_of_symbol(s)));
     }
-    if (used > sizeof text - 2) used = sizeof text - 2;
     text[used++] = ')';
     text[used] = '\0';
     f->signature = save_text(text);
+    free(text);
 }
 
 static void bind_class_type(Symbol *s, Type type)
@@ -183,6 +193,7 @@ static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, i
 
 void begin_function(const char *name, Type return_type, int line)
 {
+    fn.errors_at_entry = semantic_count() + syntax_count();
     SymbolKind kind = in_class ? METHOD : FUNCTION_SYMBOL;
     bool typed = return_type.kind != TYPE_VOID;
     Symbol *f = insert_symbol(name, kind, typed ? type_name(return_type) : NULL, line);
@@ -272,10 +283,11 @@ void end_parameters(void)
                     error_at(fn.symbol->line,
                              "constructor '%s' with parameters %s is already declared",
                              fn.display, fn.symbol->signature);
+                    fn.symbol->initialized = false;
                     break;
                 }
     }
-    emit("FUNC", fn.name, NULL, NULL);
+    fn.entry = emit("FUNC", fn.name, NULL, NULL);
     for (const Symbol *s = first_symbol(); s; s = s->next)
         if (s->scope == fn.scope && s->kind == PARAMETER)
             emit("FORMAL", symbol_place(s), NULL, NULL);
@@ -284,17 +296,79 @@ void end_parameters(void)
     use_scope_for_body();
 }
 
+/* Follow control-flow edges within the current function. The index just
+ * past its last instruction represents falling through without a return.
+ * Unknown conditions follow both edges, while known bools take one. */
+static size_t label_index(const Quad *const *code, size_t count, const char *name)
+{
+    for (size_t i = 0; i < count; ++i)
+        if (strcmp(code[i]->op, "LABEL") == 0 && strcmp(code[i]->result, name) == 0)
+            return i;
+    return count;
+}
+
+static bool can_fall_through(const Quad *entry)
+{
+    size_t count = 0;
+    for (const Quad *q = entry->next; q; q = q->next) ++count;
+    const Quad **code = calloc(count + 1, sizeof *code);
+    bool *visited = calloc(count + 1, sizeof *visited);
+    size_t *pending = calloc(count + 1, sizeof *pending);
+    if (!code || !visited || !pending) {
+        fputs("Out of memory\n", stderr);
+        exit(EXIT_FAILURE);
+    }
+    size_t i = 0;
+    for (const Quad *q = entry->next; q; q = q->next) code[i++] = q;
+    size_t size = 1;
+    pending[0] = 0;
+    visited[0] = true;
+    while (size) {
+        i = pending[--size];
+        if (i == count) break;
+        const Quad *q = code[i];
+        if (strcmp(q->op, "RETURN") == 0) continue;
+        bool jump = strcmp(q->op, "JMP") == 0;
+        bool conditional = strcmp(q->op, "JF") == 0;
+        bool take_branch = jump || (conditional && q->branch_truth != 1);
+        bool take_next = !jump && (!conditional || q->branch_truth != -1);
+        if (take_branch) {
+            size_t target = label_index(code, count, q->result);
+            if (!visited[target]) {
+                visited[target] = true;
+                pending[size++] = target;
+            }
+        }
+        if (take_next && !visited[i + 1]) {
+            visited[i + 1] = true;
+            pending[size++] = i + 1;
+        }
+    }
+    bool falls = visited[count];
+    free(pending);
+    free(visited);
+    free(code);
+    return falls;
+}
+
 void end_function(void)
 {
-    /* Only a check that some return exists: which paths reach it is not tracked. */
-    if (!fn.constructor && !fn.returned && fn.return_type.kind != TYPE_VOID
-        && !type_is_error(fn.return_type))
-        error_at(fn.line, "function '%s' has no return statement but must return %s",
-                 fn.display, type_name(fn.return_type));
+    if (!fn.constructor && fn.return_type.kind != TYPE_VOID
+        && !type_is_error(fn.return_type)
+        && fn.errors_at_entry == semantic_count() + syntax_count()
+        && can_fall_through(fn.entry)) {
+        if (fn.returned)
+            error_at(fn.line, "function '%s' can finish without returning %s",
+                     fn.display, type_name(fn.return_type));
+        else
+            error_at(fn.line, "function '%s' has no return statement but must return %s",
+                     fn.display, type_name(fn.return_type));
+    }
     emit("ENDFUNC", fn.name, NULL, NULL);
     leave_scope();
     fn.active = false;
     fn.symbol = NULL;
+    fn.entry = NULL;
 }
 
 void return_value(Expr value, int line)
@@ -338,7 +412,7 @@ void return_nothing(int line)
 
 Expr call_function(const char *name, int count, int line)
 {
-    const Expr *args = arguments + argument_count - (size_t)count;
+    const Expr *args = count ? arguments + argument_count - (size_t)count : NULL;
     Symbol *f = lookup(name);
     Expr result = failed_expr();
 
@@ -356,7 +430,7 @@ Expr call_function(const char *name, int count, int line)
 
 Expr call_method(Expr receiver, const char *name, int count, int line)
 {
-    const Expr *args = arguments + argument_count - (size_t)count;
+    const Expr *args = count ? arguments + argument_count - (size_t)count : NULL;
     Expr result = failed_expr();
 
     if (type_is_error(receiver.type)) {
@@ -417,7 +491,7 @@ void note_attributes(void)
 
 Expr new_object(const char *name, int count, int line)
 {
-    const Expr *args = arguments + argument_count - (size_t)count;
+    const Expr *args = count ? arguments + argument_count - (size_t)count : NULL;
     Symbol *c = lookup(name);
     Expr result = failed_expr();
 
@@ -430,7 +504,8 @@ Expr new_object(const char *name, int count, int line)
         int constructors = 0;
         bool failed = false;
         for (const Symbol *s = first_symbol(); s; s = s->next)
-            if (s->kind == CONSTRUCTOR && s->owner == c) ++constructors;
+            if (s->kind == CONSTRUCTOR && s->owner == c && s->initialized)
+                ++constructors;
 
         if (constructors == 0) {
             if (count > 0) {
@@ -440,13 +515,28 @@ Expr new_object(const char *name, int count, int line)
             }
         } else if (constructors == 1) {
             for (const Symbol *s = first_symbol(); s && !chosen; s = s->next)
-                if (s->kind == CONSTRUCTOR && s->owner == c) chosen = s;
+                if (s->kind == CONSTRUCTOR && s->owner == c && s->initialized)
+                    chosen = s;
             failed = !arguments_match(chosen, name, args, count, line, true);
         } else {
-            for (const Symbol *s = first_symbol(); s && !chosen; s = s->next)
-                if (s->kind == CONSTRUCTOR && s->owner == c
-                    && arguments_match(s, name, args, count, line, false))
+            int best = count + 1;
+            bool ambiguous = false;
+            for (const Symbol *s = first_symbol(); s; s = s->next) {
+                if (s->kind != CONSTRUCTOR || s->owner != c || !s->initialized
+                    || !arguments_match(s, name, args, count, line, false))
+                    continue;
+                int conversions = 0;
+                for (int i = 0; i < count; ++i)
+                    if (!type_equal(type_of_symbol(param_at(s, i)), args[i].type))
+                        ++conversions;
+                if (conversions < best) {
                     chosen = s;
+                    best = conversions;
+                    ambiguous = false;
+                } else if (conversions == best) {
+                    ambiguous = true;
+                }
+            }
             if (!chosen) {
                 /* An argument that already failed was reported earlier. */
                 bool earlier = false;
@@ -455,6 +545,10 @@ Expr new_object(const char *name, int count, int line)
                 if (!earlier)
                     error_at(line, "no constructor of class '%s' matches this call with %d argument%s",
                              name, count, plural(count));
+                failed = true;
+            } else if (ambiguous) {
+                error_at(line, "ambiguous constructor call for class '%s' with %d argument%s",
+                         name, count, plural(count));
                 failed = true;
             }
         }
@@ -544,6 +638,7 @@ void classes_recover(void)
     while (current_scope()->parent) leave_scope();
     fn.active = false;
     fn.symbol = NULL;
+    fn.entry = NULL;
     in_class = false;
     current_class = NULL;
     argument_count = 0;
