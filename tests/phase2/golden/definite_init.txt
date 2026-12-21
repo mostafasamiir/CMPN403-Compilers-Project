@@ -36,4 +36,5 @@ function paths(bool b, int tag) {
     switch (b) { case true: k = 1; break; case false: k = 2; }
     k++;
 }
+paths(false, 0);
 global++;

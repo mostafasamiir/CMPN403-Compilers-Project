@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
+from PySide6.QtCore import Qt
 
 from .workbench import Workbench, COMPILER, ROOT
 
@@ -106,6 +107,20 @@ class WorkbenchTests(unittest.TestCase):
             with patch("gui.workbench.QFileDialog.getSaveFileName", return_value=(str(exported), "")):
                 self.window.export_report()
             self.assertIn('a\u00a0b\u0085c', exported.read_text(encoding="utf-8"))
+
+    def test_selected_tab_and_backtab(self):
+        editor = self.window.editor
+        source = "int x = 1;\nx++;"
+        self.window.replace_source(source)
+        editor.selectAll()
+        QTest.keyClick(editor, Qt.Key.Key_Tab)
+        self.assertEqual(editor.source_text(), "    int x = 1;\n    x++;")
+        QTest.keyClick(editor, Qt.Key.Key_Backtab)
+        self.assertEqual(editor.source_text(), source)
+        editor.undo()
+        self.assertEqual(editor.source_text(), "    int x = 1;\n    x++;")
+        editor.undo()
+        self.assertEqual(editor.source_text(), source)
 
     def test_line_number_gutter_resizes(self):
         self.window.replace_source("int x;")

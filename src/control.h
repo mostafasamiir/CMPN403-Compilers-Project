@@ -30,6 +30,7 @@ void use_scope_for_body(void);
 void reset_control(void);
 
 bool can_fall_through(const Quad *entry);
+bool binding_written(const Quad *entry, const Quad *instance, const Symbol *field, bool include_returns);
 /* Update initialization flags for bindings unset on entry. Function
  * summaries count returns as exits, ordinary joins exclude them. */
 void definite_writes(const Quad *entry, Symbol **unset, size_t count, bool include_returns);

@@ -1,0 +1,35 @@
+int state;
+function int mark() { state = 1; return 5; }
+class Box {
+    int value;
+    int tag = mark();
+    int snapshot = state;
+    function Box copy() { return new Box(this.value); }
+    function int twice() { return this.get() * 2; }
+    function int get() { return value; }
+    Box(int n) { this.value = n; state++; }
+}
+Box box = new Box(4);
+state++;
+int total = box.twice();
+int value = box.value;
+function int read() { return state; }
+int before = first(state, mark());
+function int first(int a, int b) { return a; }
+function int choose(bool flag) {
+    if (flag) then return 1;
+    if (!flag) then return 2;
+}
+function int assignBoth(bool flag) {
+    int n;
+    if (flag) then n = 1;
+    if (!flag) then n = 2;
+    return n;
+}
+class Cell { int x; function set() { x = 2; } }
+Cell a = new Cell();
+Cell alias = a;
+alias.set();
+int result = a.x + read();
+result++;
+total += value + before;

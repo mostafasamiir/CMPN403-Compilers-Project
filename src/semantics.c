@@ -60,9 +60,8 @@ static bool holds_value(SymbolKind kind)
         || kind == ATTRIBUTE || kind == OBJECT;
 }
 
-/* A read of `s`: mark it used and require a value for plain variables
- * and objects. Parameters and attributes always have one. Initialization
- * checks for a for-loop update wait until the body is available. */
+/* A read of `s` marks it used. Check for-loop updates once the body
+ * is available and defer global requirements to the caller. */
 static bool note_read(Symbol *s, int line)
 {
     s->used = true;
@@ -70,6 +69,7 @@ static bool note_read(Symbol *s, int line)
     if (s->kind == CONSTANT && !s->initialized) return false;
     if ((s->kind == VARIABLE || s->kind == OBJECT) && !s->initialized) {
         if (defer_step_read(s, line)) return true;
+        if (require_global(s)) return true;
         error_at(line, "%s '%s' is used before being initialized",
                  kind_word(s->kind), s->name);
         return false;
@@ -106,7 +106,9 @@ bool declare_variable(const char *name, Type type, bool is_constant,
     if (type_is_error(type) || type_is_error(init->type)
         || !check_assignment(line, type, init->type, context) || !init->place)
         return false;
-    emit("=", convert_to(*init, type).place, NULL, symbol_place(s));
+    const Quad *instance = type.kind == TYPE_CLASS ? instance_of(init->place) : NULL;
+    Quad *store = emit("=", convert_to(*init, type).place, NULL, symbol_place(s));
+    store->instance = instance;
     s->initialized = true;
     return true;
 }
@@ -148,6 +150,7 @@ Expr read_variable(const char *name, int line)
         return failed_expr();
     }
     if (!note_read(s, line)) return failed_expr();
+    if (!check_field_read(NULL, s, line)) return failed_expr();
     return (Expr){type_of_symbol(s), symbol_place(s), NULL};
 }
 
@@ -250,8 +253,13 @@ Target write_target(const char *name, int line)
  * receiver) is written with SETFIELD; a variable with a plain assignment. */
 static void store_target(Target target, const char *value)
 {
+    const Quad *instance = target.receiver ? instance_of(target.receiver)
+        : target.type.kind == TYPE_CLASS ? instance_of(value) : NULL;
     if (target.receiver) emit_field_store(target.receiver, target.place, value);
-    else emit("=", value, NULL, target.place)->written = target.symbol;
+    else emit("=", value, NULL, target.place);
+    Quad *store = mark_quads().tail;
+    store->written = target.symbol;
+    store->instance = instance;
 }
 
 /* target = target op rhs. A field is loaded first and stored back after. */
@@ -288,6 +296,7 @@ bool assign(int line, Target target, const char *op, Expr value)
     /* x op= e reads x, applies op, and stores the result back. */
     const char operator_text[2] = {op[0], '\0'};
     if (!note_read(target.symbol, line)) return false;
+    if (!check_field_read(target.receiver, target.symbol, line)) return false;
     Type result = check_binary(line, operator_text, target.type, value.type);
     if (type_is_error(result) || !check_assignment(line, target.type, result, context))
         return false;
@@ -299,6 +308,7 @@ void update(int line, Target target, const char *op)
 {
     if (type_is_error(target.type) || !target.symbol) return;
     if (!note_read(target.symbol, line)) return;
+    if (!check_field_read(target.receiver, target.symbol, line)) return;
     if (!type_is_numeric(target.type)) {
         error_at(line, "operator '%s' cannot be applied to %s", op, type_name(target.type));
         return;

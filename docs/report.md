@@ -394,7 +394,7 @@ Type rules:
 
 At each point where control paths meet, a variable or object must be initialized on every path that reaches that point. For example, `if (flag) then x = 1;` leaves a previously unset `x` unsafe to read when `flag` is unknown. Adding `else x = 2;` guarantees a value. An arm ending in `return` cannot reach the following statement. Defining a function leaves the caller's globals unchanged. A successful call initializes a global if every returning path writes it.
 
-The compiler follows the jumps in the quadruples, using known Boolean results and considering both outcomes of unknown tests. An unknown `while` or `for` condition permits zero iterations. A `repeat` body runs at least once. Switch analysis includes direct case entry, fall-through, unmatched selectors and breaks. The compiler does not infer values of mutable variables or correlations between separate tests.
+The compiler follows the jumps in the quadruples, using known Boolean results and considering both outcomes of unknown tests. An unknown `while` or `for` condition permits zero iterations. A `repeat` body runs at least once. Switch analysis includes direct case entry, fall-through, unmatched selectors and breaks. The compiler relates repeated tests of the same stable Boolean, including its negation. Assignments and calls that could change the value cause conservative analysis.
 
 The compiler checks a `for` update after analyzing the body. A previously unset variable must receive a value on every path reaching its update read, including paths through `continue`. A failed operand suppresses follow-up type errors in the enclosing expression. See [`types.md`](types.md) and [`declarations_expressions.md`](declarations_expressions.md).
 
@@ -434,7 +434,7 @@ Ordinary statement blocks open and close their own scope. A function body reuses
 | `return` outside a function | `return 3;` | `'return' is only allowed inside a function` |
 | `this` outside a class | `this.value` | `'this' can only be used inside a class` |
 
-Bonus checks include invalid or duplicate constructors, ambiguous constructor calls, writes to constant attributes, and reachable exits without a return in typed functions. Constructor selection prefers exact types, followed by the fewest widening conversions. For typed functions, the compiler follows control-flow edges, taking known Boolean branches and conservatively considering both outcomes of unknown conditions. See [`functions_classes.md`](functions_classes.md#5-phase-ii-semantic-checks-and-code-generation) for the complete list. A function or method must be declared before it is called.
+Bonus checks include invalid or duplicate constructors, ambiguous constructor calls, writes to constant attributes, and reachable exits without a return in typed functions. Constructor selection prefers exact types, followed by the fewest widening conversions. For typed functions, the compiler follows control-flow edges, taking known Boolean branches and conservatively considering both outcomes of unknown conditions. See [`functions_classes.md`](functions_classes.md#5-phase-ii-semantic-checks-and-code-generation) for the complete list. A declaration pass collects function, method and constructor signatures before the compiler checks calls and emits the final quadruples.
 
 ### Syntax errors and recovery
 
@@ -508,6 +508,8 @@ Semantic rules and quadruples: [`functions_classes.md`](functions_classes.md#5-p
 
 ### Quadruples for class and object operations
 
+The compiler checks required globals at calls. Field initializer effects apply during object creation. For locally known allocations, reads use the field defaults and writes associated with that instance. A plain object copy shares its allocation. Tracking is conservative for parameters, returned objects and aliases that vary across control paths. Nested calls preserve earlier variable arguments in temporaries.
+
 The rows are in section 6. For this example:
 
 ```text
@@ -545,7 +547,7 @@ The golden tests for declarations and expressions cover:
 - variables written but never read (`unread`);
 - `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
-Run all 55 checks with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 51 program fixtures (11 syntax-valid, 11 syntax-invalid, 29 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls.
+Run all 57 checks with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 53 program fixtures (11 syntax-valid, 11 syntax-invalid, 31 exact-output), three module tests and a separate recovery check. The `edge_cases` fixture covers long shadowed names, loop-step initialization, invalid parameter types, field-use tracking, duplicate negative cases and integer range consistency. The `return_paths` and `constructor_overloads` fixtures verify reachable returns and overload ranking, including ambiguous calls.
 
 The `submission_valid` and `submission_errors` fixtures check global writes across calls, skipped assignments and reads in loop updates. They also verify that a switch requires a value even with only a default label, and that both Boolean cases cover all possible values without a default. For a file-based demonstration, run the compiler on these inputs from the repository root.
 
@@ -570,6 +572,7 @@ The golden tests for scopes and control flow cover:
 
 The golden tests for functions, classes and objects (plus the module test `tests/phase2/classes.c`):
 - valid functions with conversions, recursion and void calls (`functions`);
+- forward calls, constructor order, field initialization, global reads, complementary tests and argument evaluation (`final_valid`, `final_errors`);
 - one failing case per function check (`function_errors`);
 - valid classes: constructors, chained access, objects as arguments and results, two classes sharing a member name (`classes`);
 - one failing case per class and object check (`class_errors`);
@@ -595,4 +598,4 @@ The golden tests for functions, classes and objects (plus the module test `tests
 
 The optional desktop interface in `gui/` uses Python and PySide6 (Qt Widgets). It launches the compiled Flex/Bison program, sends the source text through standard input, and reads the report and diagnostics from standard output and standard error. It presents the quadruples and symbol table in separate tabs, with search and scope filtering, highlights source syntax, and navigates to the line associated with a selected diagnostic. File open/save, example programs, themes, and text report export support the project demonstration.
 
-See the [setup and testing instructions](../README.md#optional-graphical-workbench). The 13 workbench tests parse every golden fixture and exercise compilation, filtering, diagnostic navigation, stale-result handling, Unicode text, highlighting, file saving and exporting. The Windows compiler reads source streams in binary mode so an embedded Ctrl-Z is processed as input rather than terminating the stream.
+See the [setup and testing instructions](../README.md#optional-graphical-workbench). The 14 workbench tests parse every golden fixture and exercise compilation, filtering, diagnostic navigation, stale-result handling, Unicode text, highlighting, file saving and exporting. Tab and Shift+Tab indent and unindent selected lines with one undo step. Windows reads source streams in binary mode so an embedded Ctrl-Z reaches the lexer.

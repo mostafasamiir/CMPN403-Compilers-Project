@@ -145,7 +145,7 @@ The temporary stubs that Member 2's branch added for these rules have been **rem
 
 | File | Expected | What it checks |
 |---|---|---|
-| `valid/08_functions.txt` | exit 0 | typed and untyped functions, 0/1/many parameters, class types as parameter and return types, `return` with and without a value, `return` inside if/for/switch/while, recursion, calls as statements, nested calls in expressions |
+| `valid/08_functions.txt` | syntax accepted, exit 1 with seven semantic errors | typed and untyped functions, 0/1/many parameters, class types as parameter and return types, `return` with and without a value, `return` inside if/for/switch/while, recursion, calls as statements, nested calls in expressions |
 | `valid/09_classes_objects.txt` | exit 0 | attributes (plain, several, initialized, const, class-typed), methods, one or more constructors, empty class, `new`, attribute read/write, `this`, `++`/`+=` on attributes, chained access, method calls on new and returned objects, objects as arguments |
 | `invalid/syntax_errors_04_functions.txt` | `line 14: syntax error, unexpected ), expecting identifier`, exit 1 | a parameter without a type: `function int twice(n)` |
 | `invalid/syntax_errors_05_classes.txt` | `line 16: syntax error, unexpected ;, expecting identifier`, exit 1 | `.` with no member name after it: `b.;` |
@@ -197,6 +197,10 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 ```
 
 Reading `this.value` sets the attribute's `Used` flag. Assignments to globals inside a function, method or constructor apply to the caller only after a successful call and only when every returning path writes the global. A discarded call leaves the caller's initialization state unchanged.
+
+The compiler records which globals a function reads before writing them and checks those requirements at calls. Field initializer effects apply when `NEW` creates an instance. Each allocation has a distinct identity, which direct copies share. For a known receiver, the compiler checks field reads against defaults, constructor writes, previous assignments and method effects. Parameters, opaque object results and aliases that change across branches have limited tracking.
+
+Before a nested call, the compiler copies pending variable arguments into temporaries. In `first(x, change())`, the first argument keeps the value from before `change()` runs.
 
 ### Checks and messages
 
@@ -274,7 +278,7 @@ Example (class above, then `Counter c = new Counter(5); c.value = 7; int g = c.g
 
 ### Design decisions
 
-- **Declare before use.** A function or method must appear before it is called, as in C. A call to one declared later reports `undeclared function` (or `class has no method`). Recursion works. This single-pass rule follows from generating code while parsing.
+- **Forward calls.** The compiler buffers the source and parses it twice. The first pass collects signatures. The second validates calls and emits the final report. Functions and methods may call later definitions, and methods can use constructors declared later in the class. Class names used as types still require a visible class declaration.
 - **Overloading:** functions and methods cannot be overloaded. Constructors can differ in their parameter lists. Among compatible constructors, an exact match wins, followed by the signature requiring the fewest `int`-to-`float` conversions. Equal best scores are ambiguous and rejected before object creation. Invalid duplicate declarations are excluded from selection.
 - **Scopes:** a class opens a member scope and each function or constructor opens a parameter scope inside it. `end_parameters()` calls Amira's `use_scope_for_body()`, so the body's `{` reuses that scope: `function f(int a) { int a; }` reports a duplicate, while a nested `{ int a; }` inside the body shadows the parameter (the inner one prints as `a#N`). Parameters are gone after `}`.
 - **Syntax errors:** when the parser recovers at the top level, `reset_control()` (Amira) closes open blocks and unfinished `if`/loop/`switch` constructs, then `classes_recover()` forgets the discarded function or class (see the `class_recovery` and `methods_recovery` golden tests). The order matters: `reset_control()` first, because it pops each construct and leaves the scopes it opened.

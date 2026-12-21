@@ -165,6 +165,32 @@ class CodeEditor(QPlainTextEdit):
         # toPlainText() also replaces non-breaking spaces with ASCII spaces.
         return self.document().toRawText().replace("\u2029", "\n")
 
+    def indent_lines(self, remove):
+        selection = self.textCursor()
+        first = self.document().findBlock(selection.selectionStart())
+        end = max(selection.selectionStart(), selection.selectionEnd() - 1)
+        last = self.document().findBlock(end)
+        cursor = QTextCursor(first)
+        cursor.beginEditBlock()
+        block = first
+        while block.isValid():
+            cursor.setPosition(block.position())
+            if remove:
+                prefix = re.match(r"\t| {1,4}", block.text())
+                if prefix:
+                    cursor.setPosition(block.position() + prefix.end(), QTextCursor.MoveMode.KeepAnchor)
+                    cursor.removeSelectedText()
+            else:
+                cursor.insertText("    ")
+            if block == last:
+                break
+            block = block.next()
+        cursor.endEditBlock()
+        if selection.hasSelection():
+            selection.setPosition(first.position())
+            selection.setPosition(last.position() + last.length() - 1, QTextCursor.MoveMode.KeepAnchor)
+        self.setTextCursor(selection)
+
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             cursor = self.textCursor()
@@ -175,6 +201,12 @@ class CodeEditor(QPlainTextEdit):
             if text.rstrip().endswith("{"):
                 indent += "    "
             self.insertPlainText("\n" + indent)
+        elif event.key() == Qt.Key.Key_Backtab or (
+            event.key() == Qt.Key.Key_Tab and event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        ):
+            self.indent_lines(True)
+        elif event.key() == Qt.Key.Key_Tab and self.textCursor().hasSelection():
+            self.indent_lines(False)
         elif event.key() == Qt.Key.Key_Tab:
             count = 4 - self.textCursor().positionInBlock() % 4
             self.insertPlainText(" " * count)

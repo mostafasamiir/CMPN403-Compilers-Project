@@ -19,6 +19,8 @@ static Scope global;
 static Scope *active = &global;
 static ScopeNode *scopes;
 static Symbol *symbols, *last_symbol;
+static Symbol *prototypes;
+bool collecting;
 static Quad *quads, *last_quad;
 static unsigned scope_id, symbol_id, temps, labels;
 static int syntax_errors, semantic_errors;
@@ -83,6 +85,38 @@ void leave_scope(void)
 }
 
 Symbol *first_symbol(void) { return symbols; }
+Symbol *first_prototype(void) { return prototypes; }
+
+void add_binding(Symbol ***list, Symbol *symbol)
+{
+    size_t n = 0;
+    while (*list && (*list)[n]) {
+        if ((*list)[n] == symbol) return;
+        ++n;
+    }
+    Symbol **grown = realloc(*list, (n + 2) * sizeof *grown);
+    if (!grown) {
+        fputs("Out of memory\n", stderr);
+        exit(EXIT_FAILURE);
+    }
+    grown[n] = symbol;
+    grown[n + 1] = NULL;
+    *list = grown;
+}
+
+/* Keep declaration signatures and their parameter scopes for forward
+ * lookup. The emitting pass owns a fresh table in source order. */
+void finish_collection(void)
+{
+    discard_quads_since((QuadMark){0});
+    prototypes = symbols;
+    for (Symbol *s = prototypes; s; s = s->next) s->prototype = true;
+    symbols = last_symbol = NULL;
+    active = &global;
+    scope_id = symbol_id = temps = labels = 0;
+    syntax_errors = semantic_errors = 0;
+    collecting = false;
+}
 
 /* Snapshot unset bindings before parsing a branch, loop or definition.
  * The extra slot also lets a function retain a terminated list of writes. */
@@ -137,6 +171,11 @@ Symbol *insert_symbol(const char *name, SymbolKind kind, const char *type, int l
     s->type = save_text(type ? type : "-");
     s->line = line;
     s->scope = active;
+    if (active == &global && (kind == VARIABLE || kind == OBJECT))
+        for (Symbol *f = prototypes; f; f = f->next)
+            if (f->initializes)
+                for (Symbol **p = f->initializes; *p; ++p)
+                    if (!strcmp((*p)->name, name)) *p = s;
     if (last_symbol) last_symbol->next = s;
     else symbols = s;
     last_symbol = s;
@@ -214,13 +253,13 @@ const char *new_label(void) { return generated('L', ++labels); }
 void syntax_error(int line, const char *message)
 {
     ++syntax_errors;
-    fprintf(stderr, "line %d: %s\n", line, message);
+    if (!collecting) fprintf(stderr, "line %d: %s\n", line, message);
 }
 
 void semantic_error(int line, const char *message)
 {
     ++semantic_errors;
-    fprintf(stderr, "line %d: semantic error: %s\n", line, message);
+    if (!collecting) fprintf(stderr, "line %d: semantic error: %s\n", line, message);
 }
 
 int syntax_count(void) { return syntax_errors; }
@@ -249,9 +288,15 @@ void print_report(FILE *out)
 void compiler_cleanup(void)
 {
     discard_quads_since((QuadMark){0});
+    if (last_symbol) last_symbol->next = prototypes;
+    else symbols = prototypes;
+    prototypes = NULL;
     while (symbols) {
         Symbol *next = symbols->next;
         free(symbols->initializes);
+        free(symbols->requires);
+        free(symbols->fields);
+        free(symbols->reads);
         free(symbols);
         symbols = next;
     }
