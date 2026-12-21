@@ -178,7 +178,7 @@ static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, i
     char passed_text[16];
     snprintf(passed_text, sizeof passed_text, "%d", passed);
     emit("CALL", qualified(f), passed_text, place);
-    return (Expr){f->kind == CONSTRUCTOR ? type_of(TYPE_VOID) : result, place, false};
+    return (Expr){f->kind == CONSTRUCTOR ? type_of(TYPE_VOID) : result, place};
 }
 
 /* ---- Functions -------------------------------------------------- */
@@ -311,11 +311,12 @@ void return_value(Expr value, int line)
                  fn.constructor ? "constructor" : "function", fn.display);
         return;
     }
-    if (type_is_error(fn.return_type) || type_is_error(value.type) || !value.place)
+    if (type_is_error(fn.return_type) || type_is_error(value.type))
         return;
     char context[160];
     snprintf(context, sizeof context, "return of '%s'", fn.display);
-    if (!check_assignment(line, fn.return_type, value.type, context)) return;
+    if (!check_assignment(line, fn.return_type, value.type, context) || !value.place)
+        return;
     emit("RETURN", convert_to(value, fn.return_type).place, NULL, NULL);
 }
 
@@ -341,7 +342,7 @@ Expr call_function(const char *name, int count, int line)
 {
     const Expr *args = arguments + argument_count - (size_t)count;
     Symbol *f = lookup(name);
-    Expr result = unresolved();
+    Expr result = failed_expr();
 
     if (!f) {
         error_at(line, "undeclared function '%s'", name);
@@ -358,10 +359,10 @@ Expr call_function(const char *name, int count, int line)
 Expr call_method(Expr receiver, const char *name, int count, int line)
 {
     const Expr *args = arguments + argument_count - (size_t)count;
-    Expr result = unresolved();
+    Expr result = failed_expr();
 
     if (type_is_error(receiver.type)) {
-        /* Already reported (or still pending): stay silent. */
+        /* Already reported: stay silent. */
     } else if (receiver.type.kind != TYPE_CLASS) {
         error_at(line, "cannot call method '%s' on a value of type %s",
                  name, type_name(receiver.type));
@@ -420,7 +421,7 @@ Expr new_object(const char *name, int count, int line)
 {
     const Expr *args = arguments + argument_count - (size_t)count;
     Symbol *c = lookup(name);
-    Expr result = unresolved();
+    Expr result = failed_expr();
 
     if (!c) {
         error_at(line, "undeclared class '%s'", name);
@@ -464,7 +465,7 @@ Expr new_object(const char *name, int count, int line)
             const char *object = new_temp();
             emit("NEW", name, NULL, object);
             if (chosen) emit_call(chosen, object, args, count);
-            result = (Expr){type_of_class(c), object, false};
+            result = (Expr){type_of_class(c), object};
         }
     }
     arg_discard(count);
@@ -475,10 +476,10 @@ Expr this_expr(int line)
 {
     if (!in_class) {
         error_at(line, "'this' can only be used inside a class");
-        return unresolved();
+        return failed_expr();
     }
-    if (!current_class) return unresolved();
-    return (Expr){type_of_class(current_class), "this", false};
+    if (!current_class) return failed_expr();
+    return (Expr){type_of_class(current_class), "this"};
 }
 
 FieldRef resolve_field(Expr receiver, const char *name, int line)
@@ -486,12 +487,13 @@ FieldRef resolve_field(Expr receiver, const char *name, int line)
     FieldRef ref = {receiver, NULL, NULL, type_error()};
 
     /* The receiver already failed (and was reported): nothing more to say. */
-    if (type_is_error(receiver.type) || !receiver.place) return ref;
+    if (type_is_error(receiver.type)) return ref;
     if (receiver.type.kind != TYPE_CLASS) {
         error_at(line, "cannot access member '%s' of a value of type %s",
                  name, type_name(receiver.type));
         return ref;
     }
+    if (!receiver.place) return ref;
     const char *cls = type_name(receiver.type);
     Symbol *f = find_in_scope(receiver.type.cls->members, name);
     if (!f || (f->kind != ATTRIBUTE && f->kind != CONSTANT && f->kind != METHOD)) {
@@ -512,8 +514,8 @@ FieldRef resolve_field(Expr receiver, const char *name, int line)
 
 Expr field_load(FieldRef field)
 {
-    if (!field.field) return unresolved();
-    return (Expr){field.type, emit_field_load(field.receiver.place, field.place), false};
+    if (!field.field) return failed_expr();
+    return (Expr){field.type, emit_field_load(field.receiver.place, field.place)};
 }
 
 Target field_target(FieldRef field, int line)

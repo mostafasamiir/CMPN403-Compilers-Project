@@ -190,7 +190,7 @@ Example, `x = a + b * c;`:
 (=, $t2, -, x)
 ```
 
-- **Failed assignments and initializers** discard their temporary calculations and leave the destination's initialization flag unchanged. In a comma-separated declaration, earlier valid initializers keep their instructions. Pending call and member checks still count as a value for initialization until their actions are implemented.
+- **Failed assignments and initializers** discard their temporary calculations and leave the destination's initialization flag unchanged, including failures in calls, object creation and member access. In a comma-separated declaration, earlier valid initializers keep their instructions.
 - **Float operands** use enough significant digits to preserve the value read by the lexer.
 - **Shadowed names:** a name declared again in an inner scope appears as `x#7` (its symbol ID), so the two stay distinct.
 - **`&&` and `||`** are emitted as plain operators; they don't short-circuit.
@@ -212,8 +212,9 @@ Both test runners also check the compiler's exit code. A nonzero syntax or seman
 | `conversions.txt` | `INTTOFLOAT` in stores, mixed arithmetic and comparisons, compound assignment and `float` `++`; none for `int` only |
 | `conversion_order.txt` | integer versus mixed division, widening a computed divisor, rejected narrowing and `float` decrement |
 
-### Waiting on other sections
+### Integration with other sections
 
-- **Calls, member access, method calls, `new` and `this` (Ali):** these return an "unresolved" result for now, which causes no errors. When Ali types them, assignments and expressions using them are checked automatically.
-- **Parameters and classes (Ali):** until he registers them, parameters read as undeclared and class names as unknown types.
-- **Block scopes (Amira):** until blocks open their own scope, a name declared again in an inner block (or in two separate blocks) is reported as a duplicate.
+- Calls, member access, `new` and `this` supply typed operands through the [class and function module](functions_classes.md). Failed expressions carry `TYPE_ERROR` and no operand. They leave the destination's initialization flag unchanged.
+- Parameters and class types use the shared symbol table and type checks. Explicit field reads and writes emit `GETFIELD` and `SETFIELD`.
+- [Block scopes](control_flow_blocks.md) isolate shadowed variables and restore the outer binding on exit.
+- The [integration regression](../tests/phase2/golden/integration_errors.txt) checks failed calls, field access, object creation, and successful stores after earlier errors.

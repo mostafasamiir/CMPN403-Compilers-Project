@@ -9,8 +9,6 @@ Cairo University, Faculty of Engineering. Languages and Compilers (CMP(N)403).
 | Amira El Wakeel | Blocks, scopes and control flow |
 | Ali Osama | Functions, classes and objects |
 
-> **Assembly status (delete this box before submitting).** Parts marked `TODO(name)` are owed by that member; search for `TODO(` to find them all. Each owner checks their own entries against the compiler's actual output before submission.
-
 ---
 
 ## 1. Project overview
@@ -206,10 +204,10 @@ Each successful insertion creates a row. A duplicate declaration in the same sco
 | Type | A built-in type, a class name, `<error>` for an unknown type, or `-` when no type was supplied |
 | Scope | ID of the scope it was declared in; `0` is the global scope |
 | Line | Source line of the declaration |
-| Initialized | `1` after an accepted initializer or assignment, including a pending call or member result |
-| Used | `1` after a read attempt, including an uninitialized read, compound assignment or update |
+| Initialized | `1` for parameters, registered functions and classes, and values after a successful initializer or assignment. A failed write leaves the flag unchanged. |
+| Used | `1` after a variable read attempt, including an uninitialized read, compound assignment or update |
 | Owner | For an attribute, method or constructor: the ID of its class, else `0` |
-| Members | For a class: the ID of the scope holding its members, else `0` |
+| Members | For a class, the member scope ID. For a function, method or constructor, the parameter scope ID. Otherwise `0`. |
 | Signature | For a function, method or constructor: its parameter types, else `-` |
 
 Lookup starts in the innermost active scope and moves outward. The [infrastructure test](../tests/phase2/infrastructure.c) exercises this behavior directly.
@@ -222,7 +220,6 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 3 steps variable int 0 7 1 1 0 0 -
 ```
 
-> `TODO(Adam)`: check this table against `compiler.c`.
 A class, its attribute, constructor and method (source in [`functions_classes.md`](functions_classes.md)). *Owner* is the class's ID, and *Members* is the ID of the scope holding the members. For a function, method or constructor, *Members* is its parameter scope and *Signature* lists the parameter types:
 
 ```text
@@ -399,7 +396,7 @@ The compiler tracks initialization in source order, so an assignment inside a co
 
 ### Scopes and control flow
 
-Each `{` opens a scope and `}` closes it. A `for` loop has its own scope for a variable declared in its start part. An inner declaration hides an outer one only inside its block. Sibling blocks have separate scopes, and closed scopes stay in the printed symbol table.
+Ordinary statement blocks open and close their own scope. A function body reuses its parameter scope, and a `for` loop has its own scope for a variable declared in its start part. An inner declaration hides an outer one only inside its block. Sibling blocks have separate scopes, and closed scopes stay in the printed symbol table.
 
 | Check | Example | Message |
 |---|---|---|
@@ -453,7 +450,7 @@ Quadruples (incomplete)
 (=, 3, -, after)
 ```
 
-> `TODO(Adam)`: check this, and add recovery inside blocks if it changes.
+The nested recovery tests also verify that scopes and control-flow state are closed when an outer block is discarded. In `block_recovery.txt`, `x` and `after` remain global and the local `a` remains visible in the printed table. Recovery also clears function and class state after a discarded declaration, as shown in `class_recovery` and `methods_recovery`.
 
 ---
 
@@ -532,7 +529,7 @@ The rows are in section 6. For this example:
 | `tests/invalid/` | Programs with syntax or lexical errors | exit code 1 |
 | `tests/phase2/recovery.txt` | Several syntax errors in one file | every error reported with its line |
 | `tests/phase2/golden/` | Programs with their exact expected output | output and exit code match exactly |
-| `tests/phase2/*.c` | Module tests for the shared storage and the type rules | all checks pass |
+| `tests/phase2/*.c` | Module tests for shared storage, type rules, and functions/classes | all checks pass |
 
 The golden tests for declarations and expressions cover:
 - precedence and temporaries (`expressions`);
@@ -543,13 +540,17 @@ The golden tests for declarations and expressions cover:
 - variables written but never read (`unread`);
 - `int` to `float` conversion, instruction order and rollback after a rejected assignment (`conversions`, `conversion_order`).
 
-Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). For a file-based demonstration, run the compiler on these three inputs from the repository root.
+Run every test with `make test` (Linux) or `.\run_tests.bat` (Windows PowerShell). The suite contains 45 program fixtures (11 syntax-valid, 11 syntax-invalid, 23 exact-output), three module tests and a separate recovery check. For a file-based demonstration, run the compiler on these inputs from the repository root.
 
 | Input | Syntax errors | Semantic errors | Exit code | What to inspect |
 |---|---:|---:|---:|---|
 | [`tests/phase2/golden/expressions.txt`](../tests/phase2/golden/expressions.txt) | 0 | 0 | 0 | Multiplication precedes addition. Unused-variable warnings allow success. |
 | [`tests/phase2/recovery.txt`](../tests/phase2/recovery.txt) | 3 | 0 | 1 | The symbol table retains `valid` and `after`. |
 | [`tests/phase2/golden/semantic_errors.txt`](../tests/phase2/golden/semantic_errors.txt) | 0 | 9 | 1 | The rejected initializer for `v` leaves its initialization flag at 0. |
+| [`tests/phase2/golden/classes.txt`](../tests/phase2/golden/classes.txt) | 0 | 0 | 0 | Object creation, field writes and calls through objects. |
+| [`tests/phase2/golden/combined.txt`](../tests/phase2/golden/combined.txt) | 0 | 0 | 0 | Scopes, loops, branches and method calls in a single program. |
+| [`tests/phase2/golden/class_errors.txt`](../tests/phase2/golden/class_errors.txt) | 0 | 25 | 1 | Required class and member diagnostics. |
+| [`tests/phase2/golden/integration_errors.txt`](../tests/phase2/golden/integration_errors.txt) | 0 | 13 | 1 | Invalid uses of void, failed stores, and successful recovery through later valid stores. |
 
 The golden tests for scopes and control flow cover:
 - shadowing, sibling blocks, the restored outer name and the `for` scope (`scopes`);
@@ -567,7 +568,8 @@ The golden tests for functions, classes and objects (plus the module test `tests
 - one failing case per class and object check (`class_errors`);
 - syntax errors inside a method and a function, and the scopes after them (`class_recovery`);
 - control flow inside methods and functions: loops, `if`, `switch`, `return` in a branch, a parameter name reused as a local (error) and as a shadowing inner variable (`methods_control`);
-- a syntax error inside a nested block of a method, then more code (`methods_recovery`).
+- a syntax error inside a nested block of a method, then more code (`methods_recovery`);
+- failed calls, member reads, object creation and a void return in a typed function (`integration_errors`).
 
 ---
 

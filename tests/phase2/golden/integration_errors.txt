@@ -1,0 +1,20 @@
+// Failed calls, field reads and object creation must never initialize a destination.
+function nothing() { }
+function int wrong() { return nothing(); }
+class Box { int size; function int get() { return this.size; } }
+int a = missing();
+int b = a;
+int c;
+c = missing() + 1;
+c++;
+Box box = new Missing();
+box.size = 2;
+Box good = new Box();
+int d = good.missing();
+int e = good.missing;
+int f = d + e;
+good = new Missing();
+good.size = 3;
+c = good.get();
+c++;
+int invalid = nothing().size;

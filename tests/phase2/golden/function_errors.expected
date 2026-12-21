@@ -69,11 +69,11 @@ ID Name Kind Type Scope Line Initialized Used Owner Members Signature
 11 needs function int 0 8 1 0 0 7 ()
 12 pointless function int 0 9 1 0 0 8 ()
 13 stop function - 0 10 1 0 0 9 ()
-14 x variable int 0 11 1 0 0 0 -
-15 y variable int 0 12 1 0 0 0 -
-16 z variable int 0 13 1 0 0 0 -
-17 w variable int 0 14 1 0 0 0 -
+14 x variable int 0 11 0 0 0 0 -
+15 y variable int 0 12 0 0 0 0 -
+16 z variable int 0 13 0 0 0 0 -
+17 w variable int 0 14 0 0 0 0 -
 18 v variable int 0 15 0 0 0 0 -
-19 u variable int 0 16 1 0 0 0 -
-20 s variable float 0 17 1 0 0 0 -
+19 u variable int 0 16 0 0 0 0 -
+20 s variable float 0 17 0 0 0 0 -
 21 leak variable int 0 20 0 0 0 0 -

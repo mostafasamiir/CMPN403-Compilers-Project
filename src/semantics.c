@@ -98,8 +98,6 @@ bool declare_variable(const char *name, Type type, bool is_constant,
     }
     if (type.kind == TYPE_CLASS) s->class_type = (Symbol *)type.cls;
     if (!init) return true;
-    /* A call stub represents a value whose type is still unknown. */
-    if (init->deferred && !type_is_error(type)) s->initialized = true;
 
     char context[128];
     snprintf(context, sizeof context, "initializer of '%s'", name);
@@ -115,9 +113,8 @@ bool declare_variable(const char *name, Type type, bool is_constant,
 
 /* ---- Operands --------------------------------------------------- */
 
-Expr literal(TypeKind kind, const char *text) { return (Expr){type_of(kind), text, false}; }
-Expr unresolved(void) { return (Expr){type_error(), NULL, true}; }
-static Expr failed_expr(void) { return (Expr){type_error(), NULL, false}; }
+Expr literal(TypeKind kind, const char *text) { return (Expr){type_of(kind), text}; }
+Expr failed_expr(void) { return (Expr){type_error(), NULL}; }
 
 Expr int_literal(long value)
 {
@@ -151,16 +148,13 @@ Expr read_variable(const char *name, int line)
         return failed_expr();
     }
     if (!note_read(s, line)) return failed_expr();
-    return (Expr){type_of_symbol(s), symbol_place(s), false};
+    return (Expr){type_of_symbol(s), symbol_place(s)};
 }
 
 /* ---- Operators -------------------------------------------------- */
 
 Expr binary_expr(int line, const char *op, Expr left, Expr right)
 {
-    if (type_is_error(left.type) && !left.deferred) return left;
-    if (type_is_error(right.type) && !right.deferred) return right;
-    if (left.deferred || right.deferred) return unresolved();
     Type t = check_binary(line, op, left.type, right.type);
     if (type_is_error(t)) return failed_expr();
     /* Comparisons return bool, so choose the conversion from the operands. */
@@ -170,16 +164,16 @@ Expr binary_expr(int line, const char *op, Expr left, Expr right)
         left = convert_to(left, right.type);
     const char *temp = new_temp();
     emit(op, left.place, right.place, temp);
-    return (Expr){t, temp, false};
+    return (Expr){t, temp};
 }
 
 Expr unary_expr(int line, const char *op, Expr operand)
 {
     Type t = check_unary(line, op, operand.type);
-    if (type_is_error(t)) return operand.deferred ? unresolved() : failed_expr();
+    if (type_is_error(t)) return failed_expr();
     const char *temp = new_temp();
     emit(strcmp(op, "-") == 0 ? "NEG" : "NOT", operand.place, NULL, temp);
-    return (Expr){t, temp, false};
+    return (Expr){t, temp};
 }
 
 /* Literals are converted too, as in unoptimized intermediate code
@@ -191,7 +185,7 @@ Expr convert_to(Expr value, Type target)
         return value;
     const char *temp = new_temp();
     emit("INTTOFLOAT", value.place, NULL, temp);
-    return (Expr){target, temp, false};
+    return (Expr){target, temp};
 }
 
 /* ---- Assignments ------------------------------------------------ */
@@ -246,7 +240,6 @@ bool assign(int line, Target target, const char *op, Expr value)
     snprintf(context, sizeof context, "assignment to '%s'", target.symbol->name);
 
     if (strcmp(op, "=") == 0) {
-        if (value.deferred) target.symbol->initialized = true;
         if (type_is_error(value.type)
             || !check_assignment(line, target.type, value.type, context)
             || !value.place)
