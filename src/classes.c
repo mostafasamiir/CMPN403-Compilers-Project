@@ -270,6 +270,21 @@ static void record_parameter_read(const Quad *instance, Symbol *field, const int
     free(writers);
 }
 
+static bool nested_effect(FieldEffect **effects, const Quad *origin, Symbol *field)
+{
+    const Quad *parent = origin->instance;
+    if (!parent) return false;
+    int parameter = -2; /* implicit receiver */
+    Symbol *global = NULL;
+    if (!strcmp(parent->op, "FORMAL")) parameter = parent->formal_index;
+    else if (!strcmp(parent->op, "GLOBAL")) {
+        parameter = -1;
+        global = parent->written;
+    } else if (parent != fn.entry) return false;
+    add_nested_field_effect(effects, parameter, global, origin->written, field);
+    return true;
+}
+
 static bool check_field_read_with_aliases(const char *receiver, Symbol *field, int line, const int *extra_writers)
 {
     if (field->kind != ATTRIBUTE || field->has_default) return true;
@@ -291,7 +306,12 @@ static bool check_field_read_with_aliases(const char *receiver, Symbol *field, i
     bool ok = true;
     for (size_t i = 0; i < count; ++i) {
         const Quad *instance = instances[i];
-        if (!instance || !instance_field_missing(object_entry(), receiver, instance, field)) continue;
+        if (!instance || instance->pending_object_result
+            || !instance_field_missing(object_entry(), receiver, instance, field)) continue;
+        if (!strcmp(instance->op, "MEMBER")) {
+            Symbol *owner = fn.symbol ? fn.symbol : current_class;
+            if (owner && nested_effect(&owner->parameter_reads, instance, field)) continue;
+        }
         if (instance == object_entry()) {
             if (fn.constructor || !fn.active) {
                 error_at(line, "attribute '%s.%s' is used before being initialized", receiver, field->name);
@@ -333,12 +353,44 @@ static Symbol *live_field(Symbol *field)
     return live ? live : field;
 }
 
-static bool parameters_ready(const Symbol *f, const Expr *args, int line)
+static const char *effect_receiver(const FieldEffect *e, const char *receiver, const Expr *args)
+{
+    if (e->global) {
+        Symbol *global = live_global(e->global);
+        return global ? symbol_place(global) : NULL;
+    }
+    return e->parameter == -2 ? receiver : args[e->parameter].place;
+}
+
+bool check_nested_read(const char *receiver, Symbol *member, Symbol *field, int line)
+{
+    if (defer_step_nested(receiver, member, field, line)) return true;
+    if (!receiver || !check_field_read(receiver, member, line)) return receiver == NULL;
+    size_t count;
+    const Quad **instances = reaching_member_instances(object_entry(), receiver, member, &count);
+    bool ok = true;
+    for (size_t i = 0; i < count; ++i) {
+        const Quad *origin = instances[i];
+        if (!origin || !member_field_missing(object_entry(), receiver, member, origin, field)) continue;
+        Symbol *owner = fn.symbol ? fn.symbol : current_class;
+        if (!strcmp(origin->op, "MEMBER") && owner && nested_effect(&owner->parameter_reads, origin, field)) continue;
+        error_at(line, "attribute '%s.%s.%s' is used before being initialized", receiver, member->name, field->name);
+        ok = false;
+        break;
+    }
+    free(instances);
+    return ok;
+}
+
+static bool parameters_ready(const Symbol *f, const char *receiver, const Expr *args, int line)
 {
     for (FieldEffect *e = f->parameter_reads; e; e = e->next) {
-        Symbol *global = e->global ? live_global(e->global) : NULL;
-        const char *place = e->global ? (global ? symbol_place(global) : NULL) : args[e->parameter].place;
+        const char *place = effect_receiver(e, receiver, args);
         if (!place) continue;
+        if (e->member) {
+            if (!check_nested_read(place, live_field(e->member), live_field(e->field), line)) return false;
+            continue;
+        }
         const Quad *instance = instance_of(place);
         bool satisfied = false;
         int *extra = NULL;
@@ -351,7 +403,7 @@ static bool parameters_ready(const Symbol *f, const Expr *args, int line)
             for (const int *p = e->prior_writers; *p >= 0; ++p) {
                 const char *writer = args[*p].place;
                 const Quad *target = instance_of(writer);
-                if (!strcmp(writer, place) || (instance && instance == target)) {
+                if ((instance && instance == target) || definite_alias(object_entry(), writer, place)) {
                     satisfied = true;
                     break;
                 }
@@ -390,6 +442,37 @@ static Symbol *forward_function(const Symbol *owner, const char *name)
 /* Does the callee accept these arguments? With `report` set, every wrong
  * argument gets one diagnostic. An argument that already failed is skipped
  * silently, but still makes the call fail. */
+static Symbol *prototype_class(const Symbol *cls)
+{
+    if (!cls) return NULL;
+    for (Symbol *s = first_prototype(); s; s = s->next)
+        if (s->kind == CLASS_SYMBOL && !strcmp(s->name, cls->name)) return s;
+    return NULL;
+}
+
+static Symbol *forward_attribute(const Symbol *cls, const char *name)
+{
+    Symbol *prior = prototype_class(cls);
+    if (prior)
+        for (Symbol *s = first_prototype(); s; s = s->next)
+            if (s->scope == prior->members && !strcmp(s->name, name)
+                && (s->kind == ATTRIBUTE || s->kind == CONSTANT)) return s;
+    return NULL;
+}
+
+Symbol *lookup_value(const char *name)
+{
+    Symbol *s = lookup(name);
+    /* A later member is visible in method and constructor bodies, but
+     * field initializers still run in declaration order. Local bindings
+     * and parameters retain their normal shadowing rules. */
+    if (fn.active && current_class && (!s || !s->scope->parent)) {
+        Symbol *field = forward_attribute(current_class, name);
+        if (field) return field;
+    }
+    return s;
+}
+
 static bool arguments_match(const Symbol *f, const char *display, const Expr *args,
                             int count, int line, bool report)
 {
@@ -437,7 +520,7 @@ static const char *value_alias(const ObjectValue *value, const char *receiver, c
     return NULL;
 }
 
-static void record_object_values(Quad *call, const char *place, const ObjectValue *value,
+static void record_object_values(Quad *call, const char *place, Symbol *member, const ObjectValue *value,
                                  const char *receiver, const Expr *args)
 {
     if (!place) return;
@@ -445,6 +528,7 @@ static void record_object_values(Quad *call, const char *place, const ObjectValu
         ObjectTransfer *write = calloc(1, sizeof *write);
         if (!write) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
         write->place = place;
+        write->member = member;
         write->alias = value_alias(value, receiver, args);
         if (!write->alias && value->origin == ORIGIN_NEW) {
             write->source_allocation = value->allocation;
@@ -473,14 +557,21 @@ static void record_object_effects(Quad *call, const Symbol *f, const char *recei
                                   const Expr *args)
 {
     for (FieldEffect *e = f->parameter_writes; e; e = e->next) {
-        Symbol *global = e->global ? live_global(e->global) : NULL;
-        const char *target = e->global ? (global ? symbol_place(global) : NULL) : args[e->parameter].place;
-        if (target) add_instance_write(call, instance_of(target), target, live_field(e->field));
+        const char *target = effect_receiver(e, receiver, args);
+        if (!target) continue;
+        if (e->member) {
+            size_t count;
+            const Quad **origins = reaching_member_instances(object_entry(), target, live_field(e->member), &count);
+            if (count == 1 && origins[0]) add_instance_write(call, origins[0], NULL, live_field(e->field));
+            free(origins);
+        } else add_instance_write(call, instance_of(target), target, live_field(e->field));
     }
-    record_object_values(call, call->result, &f->returned, receiver, args);
+    record_object_values(call, call->result, NULL, &f->returned, receiver, args);
+    for (MemberValue *v = f->member_values; v; v = v->next)
+        record_object_values(call, receiver, live_field(v->member), &v->value, receiver, args);
     for (GlobalValue *v = f->global_values; v; v = v->next) {
         Symbol *global = live_global(v->global);
-        if (global) record_object_values(call, symbol_place(global), &v->value, receiver, args);
+        if (global) record_object_values(call, symbol_place(global), NULL, &v->value, receiver, args);
     }
 }
 
@@ -488,6 +579,7 @@ static void record_object_effects(Quad *call, const Symbol *f, const char *recei
  * checks. `receiver` is the object of a method or constructor call. */
 static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, int count)
 {
+    preserve_switch_selector();
     preserve_arguments(count);
     int passed = count;
     if (receiver) {
@@ -506,6 +598,7 @@ static Expr emit_call(const Symbol *f, const char *receiver, const Expr *args, i
     const Quad *instance = instance_of(receiver);
     Quad *call = emit("CALL", qualified(f), passed_text, place);
     call->instance = instance;
+    call->pending_object_result = collecting && result.kind == TYPE_CLASS && !f->returned.present;
     call->receiver = receiver;
     call->unknown_receiver = receiver && strcmp(receiver, "this") && !instance;
     record_object_effects(call, f, receiver, args);
@@ -691,13 +784,15 @@ static void merge_value(ObjectValue *value, const ObjectValue *other)
     }
 }
 
-static ObjectValue describe_object(const char *place, const Symbol *cls)
+static ObjectValue describe_value(const char *place, const Symbol *cls, Symbol *member)
 {
     ObjectValue value = {0};
     size_t count;
-    const Quad **instances = reaching_instances(object_entry(), place, &count);
+    const Quad **instances = member ? reaching_member_instances(object_entry(), place, member, &count)
+        : reaching_instances(object_entry(), place, &count);
     for (size_t i = 0; i < count; ++i) {
         const Quad *instance = instances[i];
+        if (instance && instance->pending_object_result) continue;
         ObjectValue part = {0};
         part.present = true;
         if (instance) {
@@ -708,13 +803,13 @@ static ObjectValue describe_object(const char *place, const Symbol *cls)
             } else if (!strcmp(instance->op, "FORMAL")) {
                 part.origin = ORIGIN_PARAMETER;
                 part.parameter = instance->formal_index;
-            } else {
+            } else if (strcmp(instance->op, "MEMBER")) {
                 part.origin = ORIGIN_NEW;
                 part.allocation = instance->allocation;
             }
             for (Symbol *s = first_symbol(); s; s = s->next)
                 if (s->kind == ATTRIBUTE && s->owner == cls
-                    && (s->has_default || !instance_field_missing(object_entry(), place, instance, s)))
+                    && (s->has_default || !member_field_missing(object_entry(), place, member, instance, s)))
                     add_binding(&part.fields, s);
         }
         merge_value(&value, &part);
@@ -722,6 +817,46 @@ static ObjectValue describe_object(const char *place, const Symbol *cls)
     }
     free(instances);
     return value;
+}
+
+static ObjectValue describe_object(const char *place, const Symbol *cls)
+{
+    return describe_value(place, cls, NULL);
+}
+
+static void summarize_nested_writes(const Quad *parent)
+{
+    if (!parent) return;
+    for (NestedOrigin *n = parent->nested_origins; n; n = n->next)
+        for (Symbol *field = first_symbol(); field; field = field->next)
+            if (field->kind == ATTRIBUTE && field->owner == n->member->class_type
+                && binding_written(fn.entry, n->origin, field, true))
+                nested_effect(&fn.symbol->parameter_writes, n->origin, field);
+}
+
+static void summarize_member_objects(void)
+{
+    if (!fn.symbol || !current_class) return;
+    for (Symbol **p = fn.symbol->fields; p && *p; ++p) {
+        Symbol *member = *p;
+        if (!member->class_type) continue;
+        ObjectValue value = describe_value("this", member->class_type, member);
+        const Quad *previous = fn.entry;
+        for (const Quad *q = fn.entry->next; q; previous = q, q = q->next) {
+            if (strcmp(q->op, "RETURN")) continue;
+            analysis_point = previous;
+            ObjectValue returned = describe_value("this", member->class_type, member);
+            if (returned.present) merge_value(&value, &returned);
+            free_object_value(&returned);
+            analysis_point = NULL;
+        }
+        if (value.present) {
+            MemberValue *v = malloc(sizeof *v);
+            if (!v) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+            *v = (MemberValue){member, value, fn.symbol->member_values};
+            fn.symbol->member_values = v;
+        } else free_object_value(&value);
+    }
 }
 
 static void summarize_global_objects(Symbol *owner, const Quad *entry)
@@ -766,11 +901,19 @@ void end_function(void)
             error_at(fn.line, "function '%s' has no return statement but must return %s",
                      fn.display, type_name(fn.return_type));
     }
-    if (fn.symbol && current_class)
+    if (fn.symbol && current_class) {
         for (Symbol *s = first_symbol(); s; s = s->next)
             if (s->kind == ATTRIBUTE && s->owner == current_class
                 && binding_written(fn.entry, fn.entry, s, true))
                 add_binding(&fn.symbol->fields, s);
+        Symbol *prior = prototype_class(current_class);
+        if (prior)
+            for (Symbol *s = first_prototype(); s; s = s->next)
+                if (s->kind == ATTRIBUTE && s->owner == prior
+                    && !find_in_scope(current_class->members, s->name)
+                    && binding_written(fn.entry, fn.entry, s, true))
+                    add_binding(&fn.symbol->fields, s);
+    }
     if (fn.symbol && fn.entry)
         for (const Quad *q = fn.entry->next; q && !strcmp(q->op, "FORMAL"); q = q->next) {
             const Symbol *param = param_at(fn.symbol, q->formal_index);
@@ -780,7 +923,15 @@ void end_function(void)
                     && binding_written(q, q, s, true))
                     add_field_effect(&fn.symbol->parameter_writes, q->formal_index, s);
         }
-    if (fn.symbol && fn.entry) summarize_global_objects(fn.symbol, fn.entry);
+    if (fn.symbol && fn.entry) {
+        summarize_member_objects();
+        summarize_nested_writes(fn.entry);
+        for (const Quad *q = fn.entry->next; q && !strcmp(q->op, "FORMAL"); q = q->next)
+            summarize_nested_writes(q);
+        for (Symbol *s = first_symbol(); s; s = s->next)
+            if (!s->scope->parent) summarize_nested_writes(s->object_origin);
+        summarize_global_objects(fn.symbol, fn.entry);
+    }
     restore_globals(fn.errors_at_entry == semantic_count() + syntax_count());
     emit("ENDFUNC", fn.name, NULL, NULL);
     leave_scope();
@@ -833,6 +984,13 @@ void return_nothing(int line)
 
 /* ---- Calls ------------------------------------------------------ */
 
+static Symbol *recursive_summary(Symbol *f)
+{
+    if (!f || f != fn.symbol || type_of_symbol(f).kind != TYPE_CLASS) return f;
+    Symbol *prior = forward_function(f->owner, f->name);
+    return prior ? prior : f;
+}
+
 Expr call_function(const char *name, int count, int line)
 {
     const Expr *args = count ? arguments + argument_count - (size_t)count : NULL;
@@ -842,6 +1000,7 @@ Expr call_function(const char *name, int count, int line)
         if (method) f = method;
     }
     if (!f) f = forward_function(NULL, name);
+    f = recursive_summary(f);
     Expr result = failed_expr();
 
     if (!f) {
@@ -849,7 +1008,7 @@ Expr call_function(const char *name, int count, int line)
     } else if (f->kind != FUNCTION_SYMBOL && f->kind != METHOD) {
         error_at(line, "'%s' is not a function", name);
     } else if (arguments_match(f, qualified(f), args, count, line, true) && ready_to_call(f, line)
-               && receiver_ready(f, "this", line) && parameters_ready(f, args, line)) {
+               && receiver_ready(f, "this", line) && parameters_ready(f, f->kind == METHOD ? "this" : NULL, args, line)) {
         /* Inside a class, a plain method name calls it on the current object. */
         result = emit_call(f, f->kind == METHOD ? "this" : NULL, args, count);
     }
@@ -870,13 +1029,14 @@ Expr call_method(Expr receiver, const char *name, int count, int line)
     } else {
         Symbol *m = find_in_scope(receiver.type.cls->members, name);
         if (!m) m = forward_function(receiver.type.cls, name);
+        m = recursive_summary(m);
         if (!m || (m->kind != METHOD && m->kind != ATTRIBUTE && m->kind != CONSTANT))
             error_at(line, "class '%s' has no method '%s'", type_name(receiver.type), name);
         else if (m->kind != METHOD)
             error_at(line, "'%s' is an attribute of class '%s', not a method",
                      name, type_name(receiver.type));
         else if (arguments_match(m, qualified(m), args, count, line, true) && ready_to_call(m, line)
-                 && receiver_ready(m, receiver.place, line) && parameters_ready(m, args, line))
+                 && receiver_ready(m, receiver.place, line) && parameters_ready(m, receiver.place, args, line))
             result = emit_call(m, receiver.place, args, count);
     }
     arg_discard(count);
@@ -914,7 +1074,17 @@ static void restore_class_globals(void)
 
 void end_class(void)
 {
-    if (current_class && class_entry) summarize_global_objects(current_class, class_entry);
+    if (current_class && class_entry) {
+        summarize_global_objects(current_class, class_entry);
+        for (const Quad *q = class_entry->next; q; q = q->next) {
+            if (!strcmp(q->op, "FUNC")) {
+                while (q && strcmp(q->op, "ENDFUNC")) q = q->next;
+                if (!q) break;
+                continue;
+            }
+            if (q->callee) current_class->initializer_calls = true;
+        }
+    }
     restore_class_globals();
     free(class_unset);
     class_unset = NULL;
@@ -924,6 +1094,50 @@ void end_class(void)
     in_class = false;
     current_class = NULL;
     class_entry = NULL;
+}
+
+static void remap_fields(Symbol **list, Symbol *prior, Symbol *field)
+{
+    if (list) for (; *list; ++list) if (*list == prior) *list = field;
+}
+
+static void remap_field_value(ObjectValue *value, Symbol *prior, Symbol *field)
+{
+    for (; value; value = value->next) remap_fields(value->fields, prior, field);
+}
+
+static void remap_member(Symbol *prior, Symbol *field)
+{
+    if (!prior) return;
+    field->used |= prior->used;
+    field->initialized |= prior->initialized && !prior->has_default;
+    for (int pass = 0; pass < 2; ++pass)
+        for (Symbol *s = pass ? first_prototype() : first_symbol(); s; s = s->next) {
+            remap_fields(s->fields, prior, field);
+            remap_fields(s->reads, prior, field);
+            for (FieldEffect *e = s->parameter_reads; e; e = e->next)
+                { if (e->field == prior) e->field = field; if (e->member == prior) e->member = field; }
+            for (FieldEffect *e = s->parameter_writes; e; e = e->next)
+                { if (e->field == prior) e->field = field; if (e->member == prior) e->member = field; }
+            remap_field_value(&s->returned, prior, field);
+            remap_field_value(&s->object_default, prior, field);
+            for (MemberValue *v = s->member_values; v; v = v->next) {
+                if (v->member == prior) v->member = field;
+                remap_field_value(&v->value, prior, field);
+            }
+            for (GlobalValue *v = s->global_values; v; v = v->next)
+                remap_field_value(&v->value, prior, field);
+        }
+    for (const Quad *q = first_quad(); q; q = q->next) {
+        if (q->written == prior) ((Quad *)q)->written = field;
+        if (q->loaded_member == prior) ((Quad *)q)->loaded_member = field;
+        for (InstanceWrite *w = q->instance_writes; w; w = w->next)
+            if (w->field == prior) w->field = field;
+        for (ObjectTransfer *w = q->object_transfers; w; w = w->next) {
+            if (w->member == prior) w->member = field;
+            remap_fields(w->fields, prior, field);
+        }
+    }
 }
 
 void note_attributes(void)
@@ -937,6 +1151,15 @@ void note_attributes(void)
         /* A constant attribute stays a constant so that writes are rejected. */
         if (s->kind == CONSTANT) s->used = true;
         else s->kind = ATTRIBUTE;
+        remap_member(forward_attribute(current_class, s->name), s);
+        if (s->class_type && s->has_default) {
+            s->object_default = describe_object(symbol_place(s), s->class_type);
+            for (const Quad *q = class_entry->next; q; q = q->next)
+                if (!q->written && !strcmp(q->op, "=") && q->result && !strcmp(q->result, symbol_place(s))) {
+                    ((Quad *)q)->written = s;
+                    ((Quad *)q)->instance = class_entry;
+                }
+        }
         /* A forward method's receiver summaries must refer to the
          * same field IDs as assignments in the emitting pass. */
         for (Symbol *f = first_prototype(); f; f = f->next) {
@@ -1035,14 +1258,29 @@ Expr new_object(const char *name, int count, int line)
             }
         }
 
-        if (!failed && ready_to_call(c, line) && parameters_ready(c, NULL, line) && (!chosen || (ready_to_call(chosen, line) && parameters_ready(chosen, args, line)))) {
+        if (!failed && ready_to_call(c, line) && parameters_ready(c, NULL, NULL, line)) {
+            preserve_switch_selector();
             preserve_arguments(count);
+            QuadMark before = mark_quads();
+            const Symbol *prior = c == current_class ? prototype_class(c) : NULL;
+            if (c->initializer_calls || (prior && prior->initializer_calls))
+                for (size_t i = argument_count - (size_t)count; i < argument_count; ++i) {
+                    Expr *arg = &arguments[i];
+                    if (!arg->place || arg->literal_text || arg->place[0] == '$') continue;
+                    const char *copy = new_temp();
+                    emit("=", arg->place, NULL, copy);
+                    arg->place = copy;
+                }
             const char *object = new_temp();
             Quad *allocation = emit("NEW", name, NULL, object);
             record_object_effects(allocation, c, object, NULL);
             record_call(allocation, c);
-            if (chosen) emit_call(chosen, object, args, count);
-            result = (Expr){type_of_class(c), object, NULL};
+            /* Allocation executes field initializers before the constructor.
+             * Check the constructor against that updated state. */
+            if (!chosen || (ready_to_call(chosen, line) && parameters_ready(chosen, object, args, line))) {
+                if (chosen) emit_call(chosen, object, args, count);
+                result = (Expr){type_of_class(c), object, NULL};
+            } else discard_quads_since(before);
         }
     }
     arg_discard(count);
@@ -1073,6 +1311,8 @@ FieldRef resolve_field(Expr receiver, const char *name, int line)
     if (!receiver.place) return ref;
     const char *cls = type_name(receiver.type);
     Symbol *f = find_in_scope(receiver.type.cls->members, name);
+    if (!f && fn.active && receiver.type.cls == current_class)
+        f = forward_attribute(receiver.type.cls, name);
     if (!f || (f->kind != ATTRIBUTE && f->kind != CONSTANT && f->kind != METHOD)) {
         error_at(line, "class '%s' has no attribute '%s'", cls, name);
         return ref;
@@ -1092,7 +1332,30 @@ Expr field_load(FieldRef field)
     if (!field.field || type_is_error(field.type)) return failed_expr();
     field.field->used = true;
     if (!check_field_read(field.receiver.place, field.field, field.line)) return failed_expr();
-    return (Expr){field.type, emit_field_load(field.receiver.place, field.place), NULL};
+    const char *place = emit_field_load(field.receiver.place, field.place);
+    if (field.type.kind == TYPE_CLASS) {
+        Quad *load = mark_quads().tail;
+        load->loaded_member = field.field;
+        size_t count;
+        const Quad **instances = reaching_member_instances(object_entry(), field.receiver.place,
+                                                            field.field, &count);
+        for (size_t i = 0; i < count; ++i) {
+            ObjectTransfer *transfer = calloc(1, sizeof *transfer);
+            if (!transfer) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+            transfer->place = place;
+            transfer->origin = (Quad *)instances[i];
+            if (instances[i])
+                for (Symbol *s = first_symbol(); s; s = s->next)
+                    if (s->kind == ATTRIBUTE && s->owner == field.type.cls
+                        && !member_field_missing(object_entry(), field.receiver.place, field.field,
+                                                 instances[i], s))
+                        add_binding(&transfer->fields, s);
+            transfer->next = load->object_transfers;
+            load->object_transfers = transfer;
+        }
+        free(instances);
+    }
+    return (Expr){field.type, place, NULL};
 }
 
 Target field_target(FieldRef field, int line)

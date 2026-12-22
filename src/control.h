@@ -31,6 +31,10 @@ void reset_control(void);
 
 bool can_fall_through(const Quad *entry);
 const Quad **reaching_instances(const Quad *entry, const char *place, size_t *count);
+bool definite_alias(const Quad *entry, const char *left, const char *right);
+const Quad **reaching_member_instances(const Quad *entry, const char *place, Symbol *member, size_t *count);
+bool member_field_missing(const Quad *entry, const char *place, Symbol *member,
+                          const Quad *instance, const Symbol *field);
 bool instance_field_missing(const Quad *entry, const char *place, const Quad *instance, const Symbol *field);
 bool binding_written(const Quad *entry, const Quad *instance, const Symbol *field, bool include_returns);
 /* Update initialization flags for bindings unset on entry. Function
@@ -38,6 +42,7 @@ bool binding_written(const Quad *entry, const Quad *instance, const Symbol *fiel
 void definite_writes(const Quad *entry, Symbol **unset, size_t count, bool include_returns);
 bool defer_step_read(Symbol *symbol, int line);
 bool defer_step_field(const char *receiver, Symbol *field, int line);
+bool defer_step_nested(const char *receiver, Symbol *member, Symbol *field, int line);
 bool defer_step_global(Symbol *symbol, const Symbol *callee, int line);
 extern const Quad *analysis_point;
 
@@ -65,6 +70,7 @@ void for_end(void);                  /* after the body         */
 
 /* ---- switch ----------------------------------------------------- */
 void switch_begin(int line, Expr value);
+void preserve_switch_selector(void);
 void case_begin(void);               /* at `case`              */
 void case_test(int line, Expr value);/* after `case value:`    */
 void default_label(int line);        /* at `default:`          */

@@ -234,7 +234,7 @@ Both build what they need first, then run the same checks:
 | Invalid programs | `tests/invalid/` | the compiler exits with code 1 |
 | Exact-output tests | `tests/phase2/golden/` | output and exit code match `NAME.expected` exactly |
 
-Both runners exit with code 0 on success. Windows currently ends with `Passed: 57  Failed: 0`. That total counts 11 valid syntax fixtures, 11 invalid syntax fixtures and 35 exact-output programs. The three module tests and the recovery check run separately, for 61 checks overall. Linux prints individual results and stops on failure.
+Both runners exit with code 0 on success. Windows currently ends with `Passed: 59  Failed: 0`. That total counts 11 valid syntax fixtures, 11 invalid syntax fixtures and 37 exact-output programs. The three module tests and the recovery check run separately, for 63 checks overall. Linux prints individual results and stops on failure.
 
 **Linux tests from Windows.** With WSL and the Linux tools installed, run this from the project folder in PowerShell:
 

@@ -17,6 +17,7 @@ typedef struct Scope {
 typedef struct FieldEffect {
     int parameter;
     struct Symbol *global;
+    struct Symbol *member;
     struct Symbol *field;
     int *prior_writers;
     struct FieldEffect *next;
@@ -49,9 +50,22 @@ typedef struct GlobalValue {
     struct GlobalValue *next;
 } GlobalValue;
 
+typedef struct MemberValue {
+    struct Symbol *member;
+    ObjectValue value;
+    struct MemberValue *next;
+} MemberValue;
+
+typedef struct NestedOrigin {
+    struct Symbol *member;
+    struct Quad *origin;
+    struct NestedOrigin *next;
+} NestedOrigin;
+
 typedef struct ObjectTransfer {
     const char *place;
     const char *alias;
+    struct Symbol *member;
     struct Quad *origin;
     unsigned source_allocation;
     bool owns_origin;
@@ -72,9 +86,10 @@ typedef struct Symbol {
     struct Symbol **requires, **fields, **reads;
     FieldEffect *parameter_reads, *parameter_writes;
     struct Quad *object_origin;
-    ObjectValue returned;
+    ObjectValue returned, object_default;
     GlobalValue *global_values;
-    bool prototype, has_default;
+    MemberValue *member_values;
+    bool prototype, has_default, initializer_calls;
     struct Symbol *next;
 } Symbol;
 
@@ -83,14 +98,17 @@ typedef struct Quad {
     struct Quad *next;
     int branch_truth;   /* JF only: -1 false, 0 unknown, 1 true */
     Symbol *written;    /* direct assignment */
+    Symbol *loaded_member;
     const Symbol *callee;
     const struct Quad *instance; /* NEW instruction identifying a known receiver */
     InstanceWrite *instance_writes;
     int formal_index;
     unsigned allocation;
-    bool unknown_receiver;
+    bool unknown_receiver, pending_object_result;
     const char *receiver;
     ObjectTransfer *object_transfers;
+    NestedOrigin *nested_origins;
+    Symbol **initial_fields;
     Symbol **undo;      /* globals first initialized by a discarded call */
 } Quad;
 
@@ -106,9 +124,11 @@ extern bool collecting;
 bool finish_collection(void);
 void add_field_effect(FieldEffect **effects, int parameter, Symbol *field);
 void add_global_field_effect(FieldEffect **effects, Symbol *global, Symbol *field);
+void add_nested_field_effect(FieldEffect **effects, int parameter, Symbol *global, Symbol *member, Symbol *field);
 void add_parameter_read(FieldEffect **effects, int parameter, Symbol *field, const int *writers);
 const Quad *global_object_origin(const char *place);
 unsigned new_allocation_id(void);
+const Quad *nested_origin(const Quad *parent, Symbol *field);
 void free_object_value(ObjectValue *value);
 void add_binding(Symbol ***list, Symbol *symbol);
 Symbol **uninitialized_symbols(bool globals_only, size_t *count);

@@ -50,9 +50,11 @@ void return_nothing(int line);
  * as soon as it is reduced. The call that follows takes the last `count`
  * of them. arg_discard drops them when no call consumes them. */
 void arg_push(Expr argument);
+Symbol *lookup_value(const char *name);
 bool require_global(Symbol *symbol);
 void check_deferred_global(Symbol *symbol, const Symbol *callee, int line);
 bool check_field_read(const char *receiver, Symbol *field, int line);
+bool check_nested_read(const char *receiver, Symbol *member, Symbol *field, int line);
 const Quad *instance_of(const char *place);
 
 /* f(args): check the function and the arguments, then emit one (PARAM, arg)

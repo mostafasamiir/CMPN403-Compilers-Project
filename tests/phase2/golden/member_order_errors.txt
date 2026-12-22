@@ -1,0 +1,44 @@
+int value = 9;
+class Ordered {
+    function int get() { return value; }
+    int value;
+}
+Ordered ordered = new Ordered();
+int unsafeRead = ordered.get();
+
+class Cell { int v; }
+Cell global = new Cell();
+global.v = 1;
+function int resetGlobal() { global = new Cell(); return 0; }
+class RunsFirst {
+    RunsFirst() { int n = global.v; }
+    int marker = resetGlobal();
+}
+RunsFirst bad = new RunsFirst();
+
+Cell a = new Cell();
+Cell b = new Cell();
+Cell copy = a;
+bool flag = true;
+if (flag) then a = b;
+copy.v = 1;
+a.v++;
+
+function Cell recursive(bool again) {
+    if (again) then return recursive(false);
+    return new Cell();
+}
+Cell noValue = recursive(true);
+noValue.v++;
+
+class Container { Cell item = new Cell(); function int get() { return item.v; } }
+Container first = new Container();
+Container second = new Container();
+first.item.v = 1;
+int unsafeNested = second.get();
+second.item.v++;
+
+class Wrapper { Wrapper(Cell c) { item = c; } Cell item; }
+Cell external = new Cell();
+Wrapper holder = new Wrapper(external);
+holder.item.v++;

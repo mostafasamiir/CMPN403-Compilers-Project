@@ -109,7 +109,7 @@ void add_binding(Symbol ***list, Symbol *symbol)
 void add_field_effect(FieldEffect **effects, int parameter, Symbol *field)
 {
     for (FieldEffect *e = *effects; e; e = e->next)
-        if (e->parameter == parameter && e->field == field) return;
+        if (!e->member && e->parameter == parameter && e->field == field) return;
     FieldEffect *e = allocate(sizeof *e);
     e->parameter = parameter;
     e->field = field;
@@ -120,10 +120,23 @@ void add_field_effect(FieldEffect **effects, int parameter, Symbol *field)
 void add_global_field_effect(FieldEffect **effects, Symbol *global, Symbol *field)
 {
     for (FieldEffect *e = *effects; e; e = e->next)
-        if (e->global == global && e->field == field) return;
+        if (!e->member && e->global == global && e->field == field) return;
     FieldEffect *e = allocate(sizeof *e);
     e->parameter = -1;
     e->global = global;
+    e->field = field;
+    e->next = *effects;
+    *effects = e;
+}
+
+void add_nested_field_effect(FieldEffect **effects, int parameter, Symbol *global, Symbol *member, Symbol *field)
+{
+    for (FieldEffect *e = *effects; e; e = e->next)
+        if (e->parameter == parameter && e->global == global && e->member == member && e->field == field) return;
+    FieldEffect *e = allocate(sizeof *e);
+    e->parameter = parameter;
+    e->global = global;
+    e->member = member;
     e->field = field;
     e->next = *effects;
     *effects = e;
@@ -138,7 +151,7 @@ static bool same_writers(const int *a, const int *b)
 void add_parameter_read(FieldEffect **effects, int parameter, Symbol *field, const int *writers)
 {
     for (FieldEffect *e = *effects; e; e = e->next)
-        if (!e->global && e->parameter == parameter && e->field == field
+        if (!e->member && !e->global && e->parameter == parameter && e->field == field
             && same_writers(e->prior_writers, writers)) return;
     FieldEffect *e = allocate(sizeof *e);
     e->parameter = parameter;
@@ -163,6 +176,7 @@ static bool same_effects(const FieldEffect *a, const FieldEffect *b)
 {
     while (a && b && a->parameter == b->parameter && a->field->id == b->field->id
            && ((!a->global && !b->global) || (a->global && b->global && a->global->id == b->global->id))
+           && ((!a->member && !b->member) || (a->member && b->member && a->member->id == b->member->id))
            && same_writers(a->prior_writers, b->prior_writers)) {
         a = a->next;
         b = b->next;
@@ -186,6 +200,15 @@ static bool same_value(const ObjectValue *a, const ObjectValue *b)
 static bool same_global_values(const GlobalValue *a, const GlobalValue *b)
 {
     while (a && b && a->global->id == b->global->id && same_value(&a->value, &b->value)) {
+        a = a->next;
+        b = b->next;
+    }
+    return !a && !b;
+}
+
+static bool same_member_values(const MemberValue *a, const MemberValue *b)
+{
+    while (a && b && a->member->id == b->member->id && same_value(&a->value, &b->value)) {
         a = a->next;
         b = b->next;
     }
@@ -235,24 +258,32 @@ bool finish_collection(void)
     bool stable = prototypes != NULL;
     Symbol *old = prototypes;
     for (Symbol *s = symbols; s; s = s->next) {
-        if (!old || s->id != old->id || !same_bindings(s->requires, old->requires)
+        if (!old || s->id != old->id || s->has_default != old->has_default
+            || s->initializer_calls != old->initializer_calls || !same_bindings(s->requires, old->requires)
             || !same_bindings(s->initializes, old->initializes)
             || !same_bindings(s->reads, old->reads)
             || !same_bindings(s->fields, old->fields)
             || !same_effects(s->parameter_reads, old->parameter_reads)
             || !same_effects(s->parameter_writes, old->parameter_writes)
             || !same_value(&s->returned, &old->returned)
-            || !same_global_values(s->global_values, old->global_values)) stable = false;
+            || !same_value(&s->object_default, &old->object_default)
+            || !same_global_values(s->global_values, old->global_values)
+            || !same_member_values(s->member_values, old->member_values)) stable = false;
         if (old) old = old->next;
         remap_bindings(s->requires);
         remap_bindings(s->initializes);
         remap_bindings(s->reads);
         remap_bindings(s->fields);
         for (FieldEffect *e = s->parameter_reads; e; e = e->next)
-            { e->field = current_binding(e->field); e->global = current_binding(e->global); }
+            { e->field = current_binding(e->field); e->global = current_binding(e->global); e->member = current_binding(e->member); }
         for (FieldEffect *e = s->parameter_writes; e; e = e->next)
-            { e->field = current_binding(e->field); e->global = current_binding(e->global); }
+            { e->field = current_binding(e->field); e->global = current_binding(e->global); e->member = current_binding(e->member); }
         remap_value(&s->returned);
+        remap_value(&s->object_default);
+        for (MemberValue *v = s->member_values; v; v = v->next) {
+            v->member = current_binding(v->member);
+            remap_value(&v->value);
+        }
         for (GlobalValue *v = s->global_values; v; v = v->next) {
             v->global = current_binding(v->global);
             remap_value(&v->value);
@@ -266,7 +297,13 @@ bool finish_collection(void)
         retired = prototypes;
     }
     prototypes = symbols;
-    for (Symbol *s = prototypes; s; s = s->next) s->prototype = true;
+    for (Symbol *s = prototypes; s; s = s->next) {
+        s->prototype = true;
+        if (s->kind == ATTRIBUTE || (s->kind == CONSTANT && s->owner)) {
+            s->used = false;
+            s->initialized = s->has_default;
+        }
+    }
     bool again = !stable && ++collection_pass <= symbol_id + 1;
     symbols = last_symbol = NULL;
     active = &global;
@@ -361,6 +398,43 @@ void record_call(Quad *call, const Symbol *callee)
         }
 }
 
+const Quad *nested_origin(const Quad *parent, Symbol *field)
+{
+    if (!parent) return NULL;
+    bool fresh = !strcmp(parent->op, "NEW");
+    bool external = !strcmp(parent->op, "FUNC") || !strcmp(parent->op, "FORMAL")
+        || !strcmp(parent->op, "GLOBAL");
+    if (!external && (!fresh || !field->object_default.present
+        || field->object_default.origin != ORIGIN_NEW || field->object_default.next)) return NULL;
+    for (NestedOrigin *n = parent->nested_origins; n; n = n->next)
+        if (n->member == field) return n->origin;
+    NestedOrigin *n = allocate(sizeof *n);
+    n->member = field;
+    n->origin = allocate(sizeof *n->origin);
+    n->origin->op = fresh ? "NEW" : "MEMBER";
+    n->origin->allocation = fresh ? new_allocation_id() : 0;
+    n->origin->instance = parent;
+    n->origin->written = field;
+    if (fresh && field->object_default.fields)
+        for (Symbol **p = field->object_default.fields; *p; ++p)
+            add_binding(&n->origin->initial_fields, *p);
+    n->next = parent->nested_origins;
+    ((Quad *)parent)->nested_origins = n;
+    return n->origin;
+}
+
+static void free_nested_origins(Quad *q)
+{
+    while (q->nested_origins) {
+        NestedOrigin *n = q->nested_origins;
+        q->nested_origins = n->next;
+        free_nested_origins(n->origin);
+        free(n->origin);
+        free(n);
+    }
+    free(q->initial_fields);
+}
+
 /* A rejected step is removed after its body has been checked. Its
  * initialization effects have already been undone before the body. */
 void discard_between(Quad *before, Quad *after)
@@ -378,12 +452,16 @@ void discard_between(Quad *before, Quad *after)
         }
         while (q->object_transfers) {
             ObjectTransfer *next = q->object_transfers->next;
-            if (q->object_transfers->owns_origin) free(q->object_transfers->origin);
+            if (q->object_transfers->owns_origin) {
+                free_nested_origins(q->object_transfers->origin);
+                free(q->object_transfers->origin);
+            }
             free(q->object_transfers->fields);
             free(q->object_transfers);
             q->object_transfers = next;
         }
         free(q->undo);
+        free_nested_origins(q);
         free(q);
     }
 }
@@ -476,8 +554,16 @@ void compiler_cleanup(void)
         free(symbols->requires);
         free(symbols->fields);
         free(symbols->reads);
+        if (symbols->object_origin) free_nested_origins(symbols->object_origin);
         free(symbols->object_origin);
         free_object_value(&symbols->returned);
+        free_object_value(&symbols->object_default);
+        while (symbols->member_values) {
+            MemberValue *next_member = symbols->member_values->next;
+            free_object_value(&symbols->member_values->value);
+            free(symbols->member_values);
+            symbols->member_values = next_member;
+        }
         while (symbols->global_values) {
             GlobalValue *next_value = symbols->global_values->next;
             free_object_value(&symbols->global_values->value);
