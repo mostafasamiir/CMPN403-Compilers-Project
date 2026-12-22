@@ -54,7 +54,7 @@ Symbol *lookup_value(const char *name);
 bool require_global(Symbol *symbol);
 void check_deferred_global(Symbol *symbol, const Symbol *callee, int line);
 bool check_field_read(const char *receiver, Symbol *field, int line);
-bool check_nested_read(const char *receiver, Symbol *member, Symbol *field, int line);
+bool check_nested_read(const char *receiver, const MemberPath *path, Symbol *field, int line);
 const Quad *instance_of(const char *place);
 
 /* f(args): check the function and the arguments, then emit one (PARAM, arg)

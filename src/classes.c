@@ -270,10 +270,21 @@ static void record_parameter_read(const Quad *instance, Symbol *field, const int
     free(writers);
 }
 
+static const Quad *member_base(const Quad *origin, const MemberPath **path)
+{
+    *path = NULL;
+    while (origin && !strcmp(origin->op, "MEMBER")) {
+        *path = member_path(origin->written, *path);
+        origin = origin->instance;
+    }
+    return origin;
+}
+
 static bool nested_effect(FieldEffect **effects, const Quad *origin, Symbol *field)
 {
-    const Quad *parent = origin->instance;
-    if (!parent) return false;
+    const MemberPath *path;
+    const Quad *parent = member_base(origin, &path);
+    if (!parent || !path) return false;
     int parameter = -2; /* implicit receiver */
     Symbol *global = NULL;
     if (!strcmp(parent->op, "FORMAL")) parameter = parent->formal_index;
@@ -281,7 +292,7 @@ static bool nested_effect(FieldEffect **effects, const Quad *origin, Symbol *fie
         parameter = -1;
         global = parent->written;
     } else if (parent != fn.entry) return false;
-    add_nested_field_effect(effects, parameter, global, origin->written, field);
+    add_nested_field_effect(effects, parameter, global, path, field);
     return true;
 }
 
@@ -371,19 +382,26 @@ static const char *effect_receiver(const FieldEffect *e, const char *receiver, c
     return e->parameter == -2 ? receiver : args[e->parameter].place;
 }
 
-bool check_nested_read(const char *receiver, Symbol *member, Symbol *field, int line)
+static const MemberPath *live_path(const MemberPath *path)
 {
-    if (defer_step_nested(receiver, member, field, line)) return true;
-    if (!receiver || !check_field_read(receiver, member, line)) return receiver == NULL;
+    if (!path || !path->member) return path;
+    return member_path(live_field(path->member), live_path(path->next));
+}
+
+static bool check_path_leaf(const char *receiver, const MemberPath *path, Symbol *field, int line)
+{
     size_t count;
-    const Quad **instances = reaching_member_instances(object_entry(), receiver, member, &count);
+    const Quad **instances = reaching_path_instances(object_entry(), receiver, path, &count);
     bool ok = true;
     for (size_t i = 0; i < count; ++i) {
         const Quad *origin = instances[i];
-        if (!origin || !member_field_missing(object_entry(), receiver, member, origin, field)) continue;
+        if (!origin || !path_field_missing(object_entry(), receiver, path, origin, field)) continue;
         Symbol *owner = fn.symbol ? fn.symbol : current_class;
         if (!strcmp(origin->op, "MEMBER") && owner && nested_effect(&owner->parameter_reads, origin, field)) continue;
-        error_at(line, "attribute '%s.%s.%s' is used before being initialized", receiver, member->name, field->name);
+        const char *display = receiver;
+        for (const MemberPath *part = path; part && part->member; part = part->next)
+            display = save_format("%s.%s", display, part->member->name);
+        error_at(line, "attribute '%s.%s' is used before being initialized", display, field->name);
         ok = false;
         break;
     }
@@ -391,13 +409,27 @@ bool check_nested_read(const char *receiver, Symbol *member, Symbol *field, int 
     return ok;
 }
 
+bool check_nested_read(const char *receiver, const MemberPath *path, Symbol *field, int line)
+{
+    if (defer_step_nested(receiver, path, field, line)) return true;
+    if (!receiver || !path || !path->member) return true;
+    if (!check_field_read(receiver, path->member, line)) return false;
+    const MemberPath *prefix = member_path(path->member, NULL);
+    for (const MemberPath *part = path->next; part && part->member; part = part->next) {
+        if (!part->member->has_default && !check_path_leaf(receiver, prefix, part->member, line))
+            return false;
+        prefix = join_member_paths(prefix, member_path(part->member, NULL));
+    }
+    return check_path_leaf(receiver, prefix, field, line);
+}
+
 static bool parameters_ready(const Symbol *f, const char *receiver, const Expr *args, int line)
 {
     for (FieldEffect *e = f->parameter_reads; e; e = e->next) {
         const char *place = effect_receiver(e, receiver, args);
         if (!place) continue;
-        if (e->member) {
-            if (!check_nested_read(place, live_field(e->member), live_field(e->field), line)) return false;
+        if (e->path) {
+            if (!check_nested_read(place, live_path(e->path), live_field(e->field), line)) return false;
             continue;
         }
         const Quad *instance = instance_of(place);
@@ -529,7 +561,7 @@ static const char *value_alias(const ObjectValue *value, const char *receiver, c
     return NULL;
 }
 
-static void record_object_values(Quad *call, const char *place, Symbol *member, const ObjectValue *value,
+static void record_object_values(Quad *call, const char *place, Symbol *member, const MemberPath *prefix, const ObjectValue *value,
                                  const char *receiver, const Expr *args)
 {
     if (!place) return;
@@ -538,8 +570,9 @@ static void record_object_values(Quad *call, const char *place, Symbol *member, 
         if (!write) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
         write->place = place;
         write->member = member;
+        write->destination_prefix = live_path(prefix);
         write->alias = value_alias(value, receiver, args);
-        write->source_member = value->source_member ? live_field(value->source_member) : NULL;
+        write->source_path = live_path(value->source_path);
         if (!write->alias && value->origin == ORIGIN_NEW) {
             write->source_allocation = value->allocation;
             for (ObjectTransfer *other = call->object_transfers; other; other = other->next)
@@ -569,19 +602,25 @@ static void record_object_effects(Quad *call, const Symbol *f, const char *recei
     for (FieldEffect *e = f->parameter_writes; e; e = e->next) {
         const char *target = effect_receiver(e, receiver, args);
         if (!target) continue;
-        if (e->member) {
+        if (e->path) {
             size_t count;
-            const Quad **origins = reaching_member_instances(object_entry(), target, live_field(e->member), &count);
+            const Quad **origins = reaching_path_instances(object_entry(), target, live_path(e->path), &count);
             if (count == 1 && origins[0]) add_instance_write(call, origins[0], NULL, live_field(e->field));
             free(origins);
         } else add_instance_write(call, instance_of(target), target, live_field(e->field));
     }
-    record_object_values(call, call->result, NULL, &f->returned, receiver, args);
-    for (MemberValue *v = f->member_values; v; v = v->next)
-        record_object_values(call, receiver, live_field(v->member), &v->value, receiver, args);
+    record_object_values(call, call->result, NULL, NULL, &f->returned, receiver, args);
+    for (MemberValue *v = f->member_values; v; v = v->next) {
+        const char *target = receiver;
+        if (v->global) {
+            Symbol *global = live_global(v->global);
+            target = global ? symbol_place(global) : NULL;
+        } else if (v->parameter >= 0) target = args[v->parameter].place;
+        record_object_values(call, target, live_field(v->member), v->prefix, &v->value, receiver, args);
+    }
     for (GlobalValue *v = f->global_values; v; v = v->next) {
         Symbol *global = live_global(v->global);
-        if (global) record_object_values(call, symbol_place(global), NULL, &v->value, receiver, args);
+        if (global) record_object_values(call, symbol_place(global), NULL, NULL, &v->value, receiver, args);
     }
 }
 
@@ -767,7 +806,7 @@ static void merge_value(ObjectValue *value, const ObjectValue *other)
         ObjectValue *part = value;
         while (part->present && (part->origin != other->origin
                || part->parameter != other->parameter || part->global != other->global
-               || part->source_member != other->source_member)) {
+               || part->source_path != other->source_path)) {
             if (!part->next) {
                 part->next = calloc(1, sizeof *part->next);
                 if (!part->next) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
@@ -795,23 +834,18 @@ static void merge_value(ObjectValue *value, const ObjectValue *other)
     }
 }
 
-static ObjectValue describe_value(const char *place, const Symbol *cls, Symbol *member)
+static ObjectValue describe_value(const char *place, const Symbol *cls, const MemberPath *path)
 {
     ObjectValue value = {0};
     size_t count;
-    const Quad **instances = member ? reaching_member_instances(object_entry(), place, member, &count)
-        : reaching_instances(object_entry(), place, &count);
+    const Quad **instances = reaching_path_instances(object_entry(), place, path, &count);
     for (size_t i = 0; i < count; ++i) {
         const Quad *instance = instances[i];
         if (instance && instance->pending_object_result) continue;
         ObjectValue part = {0};
         part.present = true;
         if (instance) {
-            const Quad *base = instance;
-            if (!strcmp(instance->op, "MEMBER")) {
-                base = instance->instance;
-                part.source_member = instance->written;
-            }
+            const Quad *base = member_base(instance, &part.source_path);
             if (base == object_entry()) part.origin = ORIGIN_THIS;
             else if (base && !strcmp(base->op, "GLOBAL")) {
                 part.origin = ORIGIN_GLOBAL;
@@ -819,13 +853,13 @@ static ObjectValue describe_value(const char *place, const Symbol *cls, Symbol *
             } else if (base && !strcmp(base->op, "FORMAL")) {
                 part.origin = ORIGIN_PARAMETER;
                 part.parameter = base->formal_index;
-            } else if (!part.source_member) {
+            } else if (!part.source_path) {
                 part.origin = ORIGIN_NEW;
                 part.allocation = instance->allocation;
-            } else part.source_member = NULL;
+            } else part.source_path = NULL;
             for (Symbol *s = first_symbol(); s; s = s->next)
                 if (s->kind == ATTRIBUTE && s->owner == cls
-                    && (s->has_default || !member_field_missing(object_entry(), place, member, instance, s)))
+                    && (s->has_default || !path_field_missing(object_entry(), place, path, instance, s)))
                     add_binding(&part.fields, s);
         }
         merge_value(&value, &part);
@@ -840,39 +874,62 @@ static ObjectValue describe_object(const char *place, const Symbol *cls)
     return describe_value(place, cls, NULL);
 }
 
+static void summarize_member_value(const Quad *root, const MemberPath *prefix, Symbol *member)
+{
+    if (!root || !member->class_type) return;
+    const char *place;
+    int parameter = -2;
+    Symbol *global = NULL;
+    if (root == fn.entry) place = "this";
+    else if (!strcmp(root->op, "FORMAL")) {
+        parameter = root->formal_index;
+        place = root->arg1;
+    } else if (!strcmp(root->op, "GLOBAL")) {
+        parameter = -1;
+        global = root->written;
+        place = symbol_place(global);
+    } else return;
+    const MemberPath *path = join_member_paths(prefix, member_path(member, NULL));
+    if (!path || !path->member) return;
+    ObjectValue value = describe_value(place, member->class_type, path);
+    const Quad *previous = fn.entry;
+    for (const Quad *q = fn.entry->next; q; previous = q, q = q->next) {
+        if (strcmp(q->op, "RETURN")) continue;
+        analysis_point = previous;
+        ObjectValue returned = describe_value(place, member->class_type, path);
+        if (returned.present) merge_value(&value, &returned);
+        free_object_value(&returned);
+        analysis_point = NULL;
+    }
+    if (value.present) {
+        MemberValue *v = malloc(sizeof *v);
+        if (!v) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
+        *v = (MemberValue){member, parameter, global, prefix, value, fn.symbol->member_values};
+        fn.symbol->member_values = v;
+    } else free_object_value(&value);
+}
+
 static void summarize_nested_writes(const Quad *parent)
 {
     if (!parent) return;
-    for (NestedOrigin *n = parent->nested_origins; n; n = n->next)
+    for (NestedOrigin *n = parent->nested_origins; n; n = n->next) {
         for (Symbol *field = first_symbol(); field; field = field->next)
             if (field->kind == ATTRIBUTE && field->owner == n->member->class_type
-                && binding_written(fn.entry, n->origin, field, true))
+                && binding_written(fn.entry, n->origin, field, true)) {
                 nested_effect(&fn.symbol->parameter_writes, n->origin, field);
+                const MemberPath *prefix;
+                const Quad *root = member_base(n->origin, &prefix);
+                summarize_member_value(root, prefix, field);
+            }
+        summarize_nested_writes(n->origin);
+    }
 }
 
 static void summarize_member_objects(void)
 {
     if (!fn.symbol || !current_class) return;
-    for (Symbol **p = fn.symbol->fields; p && *p; ++p) {
-        Symbol *member = *p;
-        if (!member->class_type) continue;
-        ObjectValue value = describe_value("this", member->class_type, member);
-        const Quad *previous = fn.entry;
-        for (const Quad *q = fn.entry->next; q; previous = q, q = q->next) {
-            if (strcmp(q->op, "RETURN")) continue;
-            analysis_point = previous;
-            ObjectValue returned = describe_value("this", member->class_type, member);
-            if (returned.present) merge_value(&value, &returned);
-            free_object_value(&returned);
-            analysis_point = NULL;
-        }
-        if (value.present) {
-            MemberValue *v = malloc(sizeof *v);
-            if (!v) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
-            *v = (MemberValue){member, value, fn.symbol->member_values};
-            fn.symbol->member_values = v;
-        } else free_object_value(&value);
-    }
+    for (Symbol **p = fn.symbol->fields; p && *p; ++p)
+        summarize_member_value(fn.entry, NULL, *p);
 }
 
 static void summarize_global_objects(Symbol *owner, const Quad *entry)
@@ -883,8 +940,10 @@ static void summarize_global_objects(Symbol *owner, const Quad *entry)
         const Quad *origin = global_object_origin(place);
         for (Symbol *field = first_symbol(); field; field = field->next)
             if (field->kind == ATTRIBUTE && field->owner == s->class_type
-                && binding_written(entry, origin, field, true))
+                && binding_written(entry, origin, field, true)) {
                 add_global_field_effect(&owner->parameter_writes, s, field);
+                if (fn.symbol && fn.entry) summarize_member_value(origin, NULL, field);
+            }
         ObjectValue summary = describe_object(place, s->class_type);
         const Quad *previous = entry;
         for (const Quad *q = fn.active ? entry->next : NULL; q; previous = q, q = q->next) {
@@ -895,7 +954,7 @@ static void summarize_global_objects(Symbol *owner, const Quad *entry)
             free_object_value(&returned);
             analysis_point = NULL;
         }
-        if (summary.present && (summary.next || summary.origin != ORIGIN_GLOBAL || summary.global != s)) {
+        if (summary.present && (summary.next || summary.origin != ORIGIN_GLOBAL || summary.global != s || summary.source_path)) {
             GlobalValue *v = malloc(sizeof *v);
             if (!v) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
             *v = (GlobalValue){s, summary, owner->global_values};
@@ -936,8 +995,10 @@ void end_function(void)
             if (!param || !param->class_type) continue;
             for (Symbol *s = first_symbol(); s; s = s->next)
                 if (s->kind == ATTRIBUTE && s->owner == param->class_type
-                    && binding_written(q, q, s, true))
+                    && binding_written(q, q, s, true)) {
                     add_field_effect(&fn.symbol->parameter_writes, q->formal_index, s);
+                    summarize_member_value(q, NULL, s);
+                }
         }
     if (fn.symbol && fn.entry) {
         summarize_member_objects();
@@ -1120,7 +1181,7 @@ static void remap_fields(Symbol **list, Symbol *prior, Symbol *field)
 static void remap_field_value(ObjectValue *value, Symbol *prior, Symbol *field)
 {
     for (; value; value = value->next) {
-        if (value->source_member == prior) value->source_member = field;
+        value->source_path = replace_path_member(value->source_path, prior, field);
         remap_fields(value->fields, prior, field);
     }
 }
@@ -1135,13 +1196,14 @@ static void remap_member(Symbol *prior, Symbol *field)
             remap_fields(s->fields, prior, field);
             remap_fields(s->reads, prior, field);
             for (FieldEffect *e = s->parameter_reads; e; e = e->next)
-                { if (e->field == prior) e->field = field; if (e->member == prior) e->member = field; }
+                { if (e->field == prior) e->field = field; e->path = replace_path_member(e->path, prior, field); }
             for (FieldEffect *e = s->parameter_writes; e; e = e->next)
-                { if (e->field == prior) e->field = field; if (e->member == prior) e->member = field; }
+                { if (e->field == prior) e->field = field; e->path = replace_path_member(e->path, prior, field); }
             remap_field_value(&s->returned, prior, field);
             remap_field_value(&s->object_default, prior, field);
             for (MemberValue *v = s->member_values; v; v = v->next) {
                 if (v->member == prior) v->member = field;
+                v->prefix = replace_path_member(v->prefix, prior, field);
                 remap_field_value(&v->value, prior, field);
             }
             for (GlobalValue *v = s->global_values; v; v = v->next)
@@ -1154,7 +1216,8 @@ static void remap_member(Symbol *prior, Symbol *field)
             if (w->field == prior) w->field = field;
         for (ObjectTransfer *w = q->object_transfers; w; w = w->next) {
             if (w->member == prior) w->member = field;
-            if (w->source_member == prior) w->source_member = field;
+            w->destination_prefix = replace_path_member(w->destination_prefix, prior, field);
+            w->source_path = replace_path_member(w->source_path, prior, field);
             remap_fields(w->fields, prior, field);
         }
     }
@@ -1354,28 +1417,8 @@ Expr field_load(FieldRef field)
     field.field->used = true;
     if (!check_field_read(field.receiver.place, field.field, field.line)) return failed_expr();
     const char *place = emit_field_load(field.receiver.place, field.place);
-    if (field.type.kind == TYPE_CLASS) {
-        Quad *load = mark_quads().tail;
-        load->loaded_member = field.field;
-        size_t count;
-        const Quad **instances = reaching_member_instances(object_entry(), field.receiver.place,
-                                                            field.field, &count);
-        for (size_t i = 0; i < count; ++i) {
-            ObjectTransfer *transfer = calloc(1, sizeof *transfer);
-            if (!transfer) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
-            transfer->place = place;
-            transfer->origin = (Quad *)instances[i];
-            if (instances[i])
-                for (Symbol *s = first_symbol(); s; s = s->next)
-                    if (s->kind == ATTRIBUTE && s->owner == field.type.cls
-                        && !member_field_missing(object_entry(), field.receiver.place, field.field,
-                                                 instances[i], s))
-                        add_binding(&transfer->fields, s);
-            transfer->next = load->object_transfers;
-            load->object_transfers = transfer;
-        }
-        free(instances);
-    }
+    if (field.type.kind == TYPE_CLASS)
+        mark_quads().tail->loaded_member = field.field;
     return (Expr){field.type, place, NULL};
 }
 

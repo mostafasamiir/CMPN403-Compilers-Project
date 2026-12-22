@@ -1,0 +1,68 @@
+class Cell { int value; }
+class Box { Cell item = new Cell(); }
+class Outer {
+    Box box = new Box();
+    function Cell get() { return box.item; }
+    function int read() { return box.item.value; }
+    function reset() { box.item = new Cell(); }
+}
+class Wrapper {
+    Outer outer = new Outer();
+    function Cell get() { return outer.get(); }
+}
+Wrapper wrapper = new Wrapper();
+Cell deep = wrapper.get();
+deep.value++;
+
+Outer first = new Outer();
+Cell prior = first.get();
+first.box.item = new Cell();
+first.box.item.value = 1;
+prior.value++;
+first.reset();
+first.box.item.value++;
+int readback = first.read();
+
+Outer second = new Outer();
+function Cell viaParameter(Outer p) { return p.get(); }
+Cell throughParameter = viaParameter(second);
+throughParameter.value++;
+function Cell viaGlobal() { return second.box.item; }
+Cell throughGlobal = viaGlobal();
+throughGlobal.value++;
+second.box.item.value = 1;
+function replaceParameter(Outer p) { p.box.item = new Cell(); }
+replaceParameter(second);
+second.box.item.value++;
+second.box.item.value = 1;
+function replaceGlobal() { second.box.item = new Cell(); }
+replaceGlobal();
+second.box.item.value++;
+
+function correlated(bool a, bool b) {
+    Cell x = new Cell();
+    Cell y = new Cell();
+    x.value = 1;
+    if (a) then x = y;
+    if (b) then x.value = 1;
+    if (!a) then { if (!b) then x.value = 1; }
+    x.value++;
+}
+correlated(true, false);
+function changedGuard(bool a, bool b) {
+    Cell x = new Cell();
+    Cell y = new Cell();
+    x.value = 1;
+    if (a) then x = y;
+    a = false;
+    if (b) then x.value = 1;
+    if (a) then { if (!b) then x.value = 1; }
+    x.value++;
+}
+changedGuard(true, false);
+function int incompleteScalar(bool a, bool b) {
+    int x;
+    if (a) then { if (b) then x = 1; }
+    if (!a) then x = 1;
+    return x;
+}

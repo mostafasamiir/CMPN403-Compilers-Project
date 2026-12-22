@@ -1,0 +1,218 @@
+line 15: semantic error: attribute 'deep.value' is used before being initialized
+line 21: semantic error: attribute 'prior.value' is used before being initialized
+line 23: semantic error: attribute '$t22.value' is used before being initialized
+line 24: semantic error: attribute 'first.box.item.value' is used before being initialized
+line 29: semantic error: attribute 'throughParameter.value' is used before being initialized
+line 32: semantic error: attribute 'throughGlobal.value' is used before being initialized
+line 36: semantic error: attribute '$t34.value' is used before being initialized
+line 40: semantic error: attribute '$t40.value' is used before being initialized
+line 49: semantic error: attribute 'x.value' is used before being initialized
+line 60: semantic error: attribute 'x#35.value' is used before being initialized
+line 67: semantic error: variable 'x' is used before being initialized
+line 24: warning: variable 'readback' is declared but never used
+Syntax errors: 0
+Semantic errors: 11
+Quadruples (incomplete)
+(CLASS, Cell, -, -)
+(ENDCLASS, Cell, -, -)
+(CLASS, Box, -, -)
+(NEW, Cell, -, $t1)
+(=, $t1, -, item)
+(ENDCLASS, Box, -, -)
+(CLASS, Outer, -, -)
+(NEW, Box, -, $t2)
+(=, $t2, -, box)
+(FUNC, Outer.get, -, -)
+(GETFIELD, this, Outer.box, $t3)
+(GETFIELD, $t3, Box.item, $t4)
+(RETURN, $t4, -, -)
+(ENDFUNC, Outer.get, -, -)
+(FUNC, Outer.read, -, -)
+(GETFIELD, this, Outer.box, $t5)
+(GETFIELD, $t5, Box.item, $t6)
+(GETFIELD, $t6, Cell.value, $t7)
+(RETURN, $t7, -, -)
+(ENDFUNC, Outer.read, -, -)
+(FUNC, Outer.reset, -, -)
+(GETFIELD, this, Outer.box, $t8)
+(NEW, Cell, -, $t9)
+(SETFIELD, $t8, Box.item, $t9)
+(ENDFUNC, Outer.reset, -, -)
+(ENDCLASS, Outer, -, -)
+(CLASS, Wrapper, -, -)
+(NEW, Outer, -, $t10)
+(=, $t10, -, outer)
+(FUNC, Wrapper.get, -, -)
+(GETFIELD, this, Wrapper.outer, $t11)
+(PARAM, $t11, -, -)
+(CALL, Outer.get, 1, $t12)
+(RETURN, $t12, -, -)
+(ENDFUNC, Wrapper.get, -, -)
+(ENDCLASS, Wrapper, -, -)
+(NEW, Wrapper, -, $t13)
+(=, $t13, -, wrapper)
+(PARAM, wrapper, -, -)
+(CALL, Wrapper.get, 1, $t14)
+(=, $t14, -, deep)
+(NEW, Outer, -, $t15)
+(=, $t15, -, first)
+(PARAM, first, -, -)
+(CALL, Outer.get, 1, $t16)
+(=, $t16, -, prior)
+(GETFIELD, first, Outer.box, $t17)
+(NEW, Cell, -, $t18)
+(SETFIELD, $t17, Box.item, $t18)
+(GETFIELD, first, Outer.box, $t19)
+(GETFIELD, $t19, Box.item, $t20)
+(SETFIELD, $t20, Cell.value, 1)
+(PARAM, first, -, -)
+(CALL, Outer.reset, 1, -)
+(GETFIELD, first, Outer.box, $t21)
+(GETFIELD, $t21, Box.item, $t22)
+(NEW, Outer, -, $t23)
+(=, $t23, -, second)
+(FUNC, viaParameter, -, -)
+(FORMAL, p, -, -)
+(PARAM, p, -, -)
+(CALL, Outer.get, 1, $t24)
+(RETURN, $t24, -, -)
+(ENDFUNC, viaParameter, -, -)
+(PARAM, second, -, -)
+(CALL, viaParameter, 1, $t25)
+(=, $t25, -, throughParameter)
+(FUNC, viaGlobal, -, -)
+(GETFIELD, second, Outer.box, $t26)
+(GETFIELD, $t26, Box.item, $t27)
+(RETURN, $t27, -, -)
+(ENDFUNC, viaGlobal, -, -)
+(CALL, viaGlobal, 0, $t28)
+(=, $t28, -, throughGlobal)
+(GETFIELD, second, Outer.box, $t29)
+(GETFIELD, $t29, Box.item, $t30)
+(SETFIELD, $t30, Cell.value, 1)
+(FUNC, replaceParameter, -, -)
+(FORMAL, p#25, -, -)
+(GETFIELD, p#25, Outer.box, $t31)
+(NEW, Cell, -, $t32)
+(SETFIELD, $t31, Box.item, $t32)
+(ENDFUNC, replaceParameter, -, -)
+(PARAM, second, -, -)
+(CALL, replaceParameter, 1, -)
+(GETFIELD, second, Outer.box, $t33)
+(GETFIELD, $t33, Box.item, $t34)
+(GETFIELD, second, Outer.box, $t35)
+(GETFIELD, $t35, Box.item, $t36)
+(SETFIELD, $t36, Cell.value, 1)
+(FUNC, replaceGlobal, -, -)
+(GETFIELD, second, Outer.box, $t37)
+(NEW, Cell, -, $t38)
+(SETFIELD, $t37, Box.item, $t38)
+(ENDFUNC, replaceGlobal, -, -)
+(CALL, replaceGlobal, 0, -)
+(GETFIELD, second, Outer.box, $t39)
+(GETFIELD, $t39, Box.item, $t40)
+(FUNC, correlated, -, -)
+(FORMAL, a, -, -)
+(FORMAL, b, -, -)
+(NEW, Cell, -, $t41)
+(=, $t41, -, x)
+(NEW, Cell, -, $t42)
+(=, $t42, -, y)
+(SETFIELD, x, Cell.value, 1)
+(JF, a, -, $L1)
+(=, y, -, x)
+(LABEL, -, -, $L1)
+(JF, b, -, $L2)
+(SETFIELD, x, Cell.value, 1)
+(LABEL, -, -, $L2)
+(NOT, a, -, $t43)
+(JF, $t43, -, $L3)
+(NOT, b, -, $t44)
+(JF, $t44, -, $L4)
+(SETFIELD, x, Cell.value, 1)
+(LABEL, -, -, $L4)
+(LABEL, -, -, $L3)
+(ENDFUNC, correlated, -, -)
+(PARAM, true, -, -)
+(PARAM, false, -, -)
+(CALL, correlated, 2, -)
+(FUNC, changedGuard, -, -)
+(FORMAL, a#33, -, -)
+(FORMAL, b#34, -, -)
+(NEW, Cell, -, $t45)
+(=, $t45, -, x#35)
+(NEW, Cell, -, $t46)
+(=, $t46, -, y#36)
+(SETFIELD, x#35, Cell.value, 1)
+(JF, a#33, -, $L5)
+(=, y#36, -, x#35)
+(LABEL, -, -, $L5)
+(=, false, -, a#33)
+(JF, b#34, -, $L6)
+(SETFIELD, x#35, Cell.value, 1)
+(LABEL, -, -, $L6)
+(JF, a#33, -, $L7)
+(NOT, b#34, -, $t47)
+(JF, $t47, -, $L8)
+(SETFIELD, x#35, Cell.value, 1)
+(LABEL, -, -, $L8)
+(LABEL, -, -, $L7)
+(ENDFUNC, changedGuard, -, -)
+(PARAM, true, -, -)
+(PARAM, false, -, -)
+(CALL, changedGuard, 2, -)
+(FUNC, incompleteScalar, -, -)
+(FORMAL, a#38, -, -)
+(FORMAL, b#39, -, -)
+(JF, a#38, -, $L9)
+(JF, b#39, -, $L10)
+(=, 1, -, x#40)
+(LABEL, -, -, $L10)
+(LABEL, -, -, $L9)
+(NOT, a#38, -, $t48)
+(JF, $t48, -, $L11)
+(=, 1, -, x#40)
+(LABEL, -, -, $L11)
+(ENDFUNC, incompleteScalar, -, -)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 Cell class - 0 1 1 0 0 1 -
+2 value attribute int 1 1 1 1 1 0 -
+3 Box class - 0 2 1 0 0 2 -
+4 item attribute Cell 2 2 1 1 3 0 -
+5 Outer class - 0 3 1 0 0 3 -
+6 box attribute Box 3 4 1 1 5 0 -
+7 get method Cell 3 5 1 0 5 4 ()
+8 read method int 3 6 1 0 5 5 ()
+9 reset method - 3 7 1 0 5 6 ()
+10 Wrapper class - 0 9 1 0 0 7 -
+11 outer attribute Outer 7 10 1 1 10 0 -
+12 get method Cell 7 11 1 0 10 8 ()
+13 wrapper object Wrapper 0 13 1 1 0 0 -
+14 deep object Cell 0 14 1 1 0 0 -
+15 first object Outer 0 17 1 1 0 0 -
+16 prior object Cell 0 18 1 1 0 0 -
+17 readback variable int 0 24 0 0 0 0 -
+18 second object Outer 0 26 1 1 0 0 -
+19 viaParameter function Cell 0 27 1 0 0 9 (Outer)
+20 p parameter Outer 9 27 1 1 0 0 -
+21 throughParameter object Cell 0 28 1 1 0 0 -
+22 viaGlobal function Cell 0 30 1 0 0 10 ()
+23 throughGlobal object Cell 0 31 1 1 0 0 -
+24 replaceParameter function - 0 34 1 0 0 11 (Outer)
+25 p parameter Outer 11 34 1 1 0 0 -
+26 replaceGlobal function - 0 38 1 0 0 12 ()
+27 correlated function - 0 42 1 0 0 13 (bool,bool)
+28 a parameter bool 13 42 1 1 0 0 -
+29 b parameter bool 13 42 1 1 0 0 -
+30 x object Cell 13 43 1 1 0 0 -
+31 y object Cell 13 44 1 1 0 0 -
+32 changedGuard function - 0 52 1 0 0 15 (bool,bool)
+33 a parameter bool 15 52 1 1 0 0 -
+34 b parameter bool 15 52 1 1 0 0 -
+35 x object Cell 15 53 1 1 0 0 -
+36 y object Cell 15 54 1 1 0 0 -
+37 incompleteScalar function int 0 63 1 0 0 17 (bool,bool)
+38 a parameter bool 17 63 1 1 0 0 -
+39 b parameter bool 17 63 1 1 0 0 -
+40 x variable int 17 64 0 1 0 0 -
