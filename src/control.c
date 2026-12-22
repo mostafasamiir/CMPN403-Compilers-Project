@@ -21,6 +21,7 @@ typedef struct Read {
     const Symbol *callee;
     const Quad *point;
     bool field;
+    Symbol *nested_field;
     struct Read *next;
 } Read;
 
@@ -43,7 +44,7 @@ typedef struct Construct {
     bool dead;
     Read *reads;
     Quad *step_label, *step_jump, *body_label;
-    bool reading_step;
+    bool reading_step, reading_case;
     struct Construct *outer;       /* the construct around this one   */
 } Construct;
 
@@ -236,6 +237,7 @@ static bool writes(const Quad *q, const Symbol *symbol, const Quad *instance)
 typedef struct {
     size_t point;
     const char *place;
+    Symbol *member;
 } AliasState;
 
 static void *grow_array(void *array, size_t count, size_t size)
@@ -248,12 +250,12 @@ static void *grow_array(void *array, size_t count, size_t size)
     return grown;
 }
 
-static void add_alias_state(AliasState **states, size_t *count, size_t point, const char *place)
+static void add_alias_state(AliasState **states, size_t *count, size_t point, const char *place, Symbol *member)
 {
     for (size_t i = 0; i < *count; ++i)
-        if ((*states)[i].point == point && !strcmp((*states)[i].place, place)) return;
+        if ((*states)[i].point == point && (*states)[i].member == member && !strcmp((*states)[i].place, place)) return;
     *states = grow_array(*states, *count + 1, sizeof **states);
-    (*states)[(*count)++] = (AliasState){point, place};
+    (*states)[(*count)++] = (AliasState){point, place, member};
 }
 
 static void add_instance(const Quad ***instances, size_t *count, const Quad *instance)
@@ -264,22 +266,8 @@ static void add_instance(const Quad ***instances, size_t *count, const Quad *ins
     (*instances)[(*count)++] = instance;
 }
 
-static bool writes_through(const Quad *q, const char *place, const Symbol *field)
+static void mark_reachable(Flow flow)
 {
-    if (q->written == field && !strcmp(q->op, "SETFIELD")
-        && !strcmp(q->arg1, place)) return true;
-    if (q->receiver && !strcmp(q->receiver, place) && q->callee && q->callee->fields)
-        for (Symbol **p = q->callee->fields; *p; ++p)
-            if (*p == field) return true;
-    for (InstanceWrite *w = q->instance_writes; w; w = w->next)
-        if (w->field == field && !strcmp(w->place, place)) return true;
-    return false;
-}
-
-static const Quad **trace_instances(const Quad *entry, const char *place, size_t *count,
-                                    const Quad *instance, const Symbol *field)
-{
-    Flow flow = build_flow(entry, NULL, false);
     size_t pending = 1;
     flow.pending[0] = 0;
     flow.nodes[0].visited = true;
@@ -298,48 +286,191 @@ static const Quad **trace_instances(const Quad *entry, const char *place, size_t
             flow.pending[pending++] = i + 1;
         }
     }
+}
+
+typedef struct {
+    size_t point;
+    const char *left, *right;
+} AliasPair;
+
+static void add_alias_pair(AliasPair **pairs, size_t *count,
+                           size_t point, const char *left, const char *right)
+{
+    if (!strcmp(left, right)) return;
+    for (size_t i = 0; i < *count; ++i)
+        if ((*pairs)[i].point == point && !strcmp((*pairs)[i].left, left)
+            && !strcmp((*pairs)[i].right, right)) return;
+    *pairs = grow_array(*pairs, *count + 1, sizeof **pairs);
+    (*pairs)[(*count)++] = (AliasPair){point, left, right};
+}
+
+/* A pair is definitely aliased when every reaching path reduces both
+ * operands to the same binding before encountering distinct definitions. */
+static const char *before_definition(const Quad *q, const char *place)
+{
+    const char *source = NULL;
+    bool rebound = false;
+    for (ObjectTransfer *w = q->object_transfers; w; w = w->next) {
+        if (w->member || strcmp(w->place, place)) continue;
+        if (!w->alias || (rebound && strcmp(source, w->alias))) return NULL;
+        rebound = true;
+        source = w->alias;
+    }
+    if (rebound) return source;
+    if (!strcmp(q->op, "FORMAL") && !strcmp(q->arg1, place)) return NULL;
+    if (!q->result || strcmp(q->result, place) || !strcmp(q->op, "SETFIELD")) return place;
+    return !strcmp(q->op, "=") ? q->arg1 : NULL;
+}
+
+static bool aliases_at(Flow flow, size_t point, const char *left, const char *right)
+{
+    if (!left || !right) return false;
+    AliasPair *pairs = NULL;
+    size_t count = 0;
+    add_alias_pair(&pairs, &count, point, left, right);
+    bool same = true;
+    for (size_t j = 0; j < count && same; ++j) {
+        AliasPair pair = pairs[j];
+        if (!pair.point) { same = false; break; }
+        for (size_t i = 0; i < flow.count; ++i) {
+            Node *node = &flow.nodes[i];
+            if (i == flow.goal || !node->visited || (node->target != pair.point
+                && !(node->next && i + 1 == pair.point))) continue;
+            const char *a = before_definition(node->quad, pair.left);
+            const char *b = before_definition(node->quad, pair.right);
+            if (!a || !b) { same = false; break; }
+            add_alias_pair(&pairs, &count, i, a, b);
+        }
+    }
+    free(pairs);
+    return same;
+}
+
+bool definite_alias(const Quad *entry, const char *left, const char *right)
+{
+    if (!left || !right) return false;
+    if (!strcmp(left, right)) return true;
+    Flow flow = build_flow(entry, NULL, false);
+    mark_reachable(flow);
+    bool same = flow.nodes[flow.goal].visited && aliases_at(flow, flow.goal, left, right);
+    free_flow(flow);
+    return same;
+}
+
+static bool writes_through(Flow flow, size_t point, const Quad *q,
+                           const char *place, const Symbol *field)
+{
+    if (q->written == field && !strcmp(q->op, "SETFIELD")
+        && aliases_at(flow, point, q->arg1, place)) return true;
+    if (q->receiver && q->callee && q->callee->fields)
+        for (Symbol **p = q->callee->fields; *p; ++p)
+            if (*p == field && aliases_at(flow, point, q->receiver, place)) return true;
+    for (InstanceWrite *w = q->instance_writes; w; w = w->next)
+        if (w->field == field && aliases_at(flow, point, w->place, place)) return true;
+    return false;
+}
+
+static void add_origin(const Quad ***instances, size_t *count, const Quad *origin,
+                       Symbol *member, const Symbol *field)
+{
+    if (member) origin = nested_origin(origin, member);
+    if (origin && field && origin->initial_fields)
+        for (Symbol **p = origin->initial_fields; *p; ++p) if (*p == field) return;
+    add_instance(instances, count, origin);
+}
+
+static const Quad **trace_instances(const Quad *entry, const char *place, size_t *count,
+                                    const Quad *instance, const Symbol *field, Symbol *member);
+
+/* Distinguish definitely separate parents from potential aliases. A
+ * conditional store through a possible alias contributes both the old
+ * child and the assigned child to a subsequent read. */
+static bool possibly_aliases(const Quad *entry, Flow flow, size_t point,
+                             const char *left, const char *right)
+{
+    if (!left || !right) return false;
+    const Quad *saved = analysis_point;
+    const Quad *mark = point ? flow.nodes[point - 1].quad : entry;
+    if (!mark) return true;
+    analysis_point = mark;
+    size_t left_count, right_count;
+    const Quad **a = trace_instances(entry, left, &left_count, NULL, NULL, NULL);
+    const Quad **b = trace_instances(entry, right, &right_count, NULL, NULL, NULL);
+    analysis_point = saved;
+    bool possible = false;
+    for (size_t i = 0; i < left_count; ++i)
+        for (size_t j = 0; j < right_count; ++j)
+            if (!a[i] || !b[j] || a[i] == b[j]) possible = true;
+    free(a);
+    free(b);
+    return possible;
+}
+
+static const Quad **trace_instances(const Quad *entry, const char *place, size_t *count,
+                                    const Quad *instance, const Symbol *field, Symbol *member)
+{
+    Flow flow = build_flow(entry, NULL, false);
+    mark_reachable(flow);
     const Quad **instances = NULL;
     *count = 0;
     AliasState *states = NULL;
     size_t n = 0;
     if (flow.nodes[flow.goal].visited)
-        add_alias_state(&states, &n, flow.goal, place);
+        add_alias_state(&states, &n, flow.goal, place, member);
     for (size_t j = 0; j < n; ++j) {
         AliasState state = states[j];
-        if (!state.point) add_instance(&instances, count,
+        if (!state.point) add_origin(&instances, count,
             entry && !strcmp(state.place, "this") ? entry
-            : entry && (!strcmp(entry->op, "FUNC") || !strcmp(entry->op, "CLASS")) ? global_object_origin(state.place) : NULL);
+            : entry && (!strcmp(entry->op, "FUNC") || !strcmp(entry->op, "CLASS")) ? global_object_origin(state.place) : NULL,
+            state.member, field);
         for (size_t i = 0; i < flow.count; ++i) {
             Node *node = &flow.nodes[i];
             if (i == flow.goal || !node->visited || (node->target != state.point
                 && !(node->next && i + 1 == state.point))) continue;
             const Quad *q = node->quad;
             if (field && writes(q, field, instance)) continue;
+            /* Resolve a direct object-valued member assignment at the
+             * point where it occurred, before following the parent copy. */
+            if (state.member && q->written == state.member) {
+                const char *receiver = !strcmp(q->op, "SETFIELD") ? q->arg1 : "this";
+                const char *value = !strcmp(q->op, "SETFIELD") ? q->result : q->arg1;
+                bool same = aliases_at(flow, i, receiver, state.place);
+                if (same || possibly_aliases(entry, flow, i, receiver, state.place))
+                    add_alias_state(&states, &n, i, value, NULL);
+                if (same) continue;
+            }
             bool rebound = false;
             for (ObjectTransfer *w = q->object_transfers; w; w = w->next) {
-                if (strcmp(w->place, state.place)) continue;
-                rebound = true;
+                if (w->member) {
+                    if (w->member != state.member) continue;
+                    bool same = aliases_at(flow, i, w->place, state.place);
+                    if (!same && !possibly_aliases(entry, flow, i, w->place, state.place)) continue;
+                    rebound |= same;
+                } else {
+                    if (strcmp(w->place, state.place)) continue;
+                    rebound = true;
+                }
+                Symbol *remaining = w->member ? NULL : state.member;
                 bool initialized = false;
-                if (field && w->fields)
+                if (field && !remaining && w->fields)
                     for (Symbol **p = w->fields; *p; ++p)
                         if (*p == field) initialized = true;
                 if (initialized) continue;
-                if (w->alias) add_alias_state(&states, &n, i, w->alias);
-                else add_instance(&instances, count, w->origin);
+                if (w->alias) add_alias_state(&states, &n, i, w->alias, remaining);
+                else add_origin(&instances, count, w->origin, remaining, field);
             }
             if (rebound) continue;
-            /* A write through this operand is sufficient even when its
-             * allocation differs across branches. Otherwise use known
-             * allocation identity and summarized call effects. */
-            if (field && writes_through(q, state.place, field)) continue;
+            if (field && !state.member && writes_through(flow, i, q, state.place, field)) continue;
             if (!strcmp(q->op, "FORMAL") && !strcmp(q->arg1, state.place))
-                add_instance(&instances, count, q);
+                add_origin(&instances, count, q, state.member, field);
             else if (q->result && !strcmp(q->result, state.place)
                      && strcmp(q->op, "SETFIELD")) {
-                if (!strcmp(q->op, "NEW")) add_instance(&instances, count, q);
-                else if (!strcmp(q->op, "=")) add_alias_state(&states, &n, i, q->arg1);
+                if (!strcmp(q->op, "NEW") || q->pending_object_result)
+                    add_origin(&instances, count, q, state.member, field);
+                else if (!strcmp(q->op, "=")) add_alias_state(&states, &n, i, q->arg1, state.member);
+                else if (q->loaded_member && !state.member) add_alias_state(&states, &n, i, q->arg1, q->loaded_member);
                 else add_instance(&instances, count, NULL);
-            } else add_alias_state(&states, &n, i, state.place);
+            } else add_alias_state(&states, &n, i, state.place, state.member);
         }
     }
     free(states);
@@ -349,19 +480,30 @@ static const Quad **trace_instances(const Quad *entry, const char *place, size_t
 
 const Quad **reaching_instances(const Quad *entry, const char *place, size_t *count)
 {
-    return trace_instances(entry, place, count, NULL, NULL);
+    return trace_instances(entry, place, count, NULL, NULL, NULL);
 }
 
-bool instance_field_missing(const Quad *entry, const char *place,
-                            const Quad *instance, const Symbol *field)
+const Quad **reaching_member_instances(const Quad *entry, const char *place, Symbol *member, size_t *count)
+{
+    return trace_instances(entry, place, count, NULL, NULL, member);
+}
+
+bool member_field_missing(const Quad *entry, const char *place, Symbol *member,
+                          const Quad *instance, const Symbol *field)
 {
     size_t count;
-    const Quad **missing = trace_instances(entry, place, &count, instance, field);
+    const Quad **missing = trace_instances(entry, place, &count, instance, field, member);
     bool result = false;
     for (size_t i = 0; i < count; ++i)
         if (missing[i] == instance) result = true;
     free(missing);
     return result;
+}
+
+bool instance_field_missing(const Quad *entry, const char *place,
+                            const Quad *instance, const Symbol *field)
+{
+    return member_field_missing(entry, place, NULL, instance, field);
 }
 
 static bool follow(Flow flow, const Symbol *without_write, const char *predicate, bool truth)
@@ -626,7 +768,7 @@ static bool defer_read(Symbol *symbol, int line, const char *receiver,
         fputs("Out of memory\n", stderr);
         exit(EXIT_FAILURE);
     }
-    *read = (Read){symbol, line, receiver, callee, mark_quads().tail, field, top->reads};
+    *read = (Read){symbol, line, receiver, callee, mark_quads().tail, field, NULL, top->reads};
     top->reads = read;
     return true;
 }
@@ -639,6 +781,13 @@ bool defer_step_read(Symbol *symbol, int line)
 bool defer_step_field(const char *receiver, Symbol *field, int line)
 {
     return defer_read(field, line, receiver, NULL, true);
+}
+
+bool defer_step_nested(const char *receiver, Symbol *member, Symbol *field, int line)
+{
+    if (!defer_read(member, line, receiver, NULL, true)) return false;
+    top->reads->nested_field = field;
+    return true;
 }
 
 bool defer_step_global(Symbol *symbol, const Symbol *callee, int line)
@@ -674,7 +823,9 @@ void for_end(void)
         Symbol *s = read->symbol;
         analysis_point = read->point;
         int errors = semantic_count();
-        if (read->field) {
+        if (read->nested_field) {
+            check_nested_read(read->receiver, s, read->nested_field, read->line);
+        } else if (read->field) {
             check_field_read(read->receiver, s, read->line);
         } else {
             check_deferred_global(s, read->callee, read->line);
@@ -736,7 +887,21 @@ static void new_case_body(void)
     c->labels++;
 }
 
-void case_begin(void) { new_case_body(); }
+void case_begin(void)
+{
+    new_case_body();
+    top->reading_case = true;
+}
+
+void preserve_switch_selector(void)
+{
+    if (!top || top->kind != SWITCH || !top->reading_case) return;
+    Expr *value = &top->value;
+    if (!value->place || value->literal_text || value->place[0] == '$') return;
+    const char *copy = new_temp();
+    emit("=", value->place, NULL, copy);
+    value->place = copy;
+}
 
 static bool same_case(Expr a, Expr b)
 {
@@ -751,6 +916,7 @@ static bool same_case(Expr a, Expr b)
 void case_test(int line, Expr value)
 {
     Construct *c = top;
+    c->reading_case = false;
     char message[160];
 
     if (c->has_default) {

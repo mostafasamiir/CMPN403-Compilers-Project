@@ -140,7 +140,7 @@ Expr float_literal(double value)
 
 Expr read_variable(const char *name, int line)
 {
-    Symbol *s = lookup(name);
+    Symbol *s = lookup_value(name);
     if (!s) {
         error_at(line, "undeclared variable '%s'", name);
         return failed_expr();
@@ -150,6 +150,11 @@ Expr read_variable(const char *name, int line)
         return failed_expr();
     }
     if (!note_read(s, line)) return failed_expr();
+    if (s->kind == ATTRIBUTE && s->class_type) {
+        FieldRef field = {this_expr(line), s, save_format("%s.%s", s->owner->name, s->name),
+                          type_of_symbol(s), line};
+        return field_load(field);
+    }
     if (!check_field_read(NULL, s, line)) return failed_expr();
     return (Expr){type_of_symbol(s), symbol_place(s), NULL};
 }
@@ -233,7 +238,7 @@ static Target no_target(void) { return (Target){type_error(), NULL, NULL, NULL};
 
 Target write_target(const char *name, int line)
 {
-    Symbol *s = lookup(name);
+    Symbol *s = lookup_value(name);
     if (!s) {
         error_at(line, "undeclared variable '%s'", name);
         return no_target();

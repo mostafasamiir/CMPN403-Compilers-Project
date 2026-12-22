@@ -1,0 +1,130 @@
+line 7: semantic error: attribute 'ordered.value' is used before being initialized
+line 17: semantic error: attribute 'global.v' is used before being initialized
+line 25: semantic error: attribute 'a.v' is used before being initialized
+line 32: semantic error: attribute 'noValue.v' is used before being initialized
+line 38: semantic error: attribute 'second.item.v' is used before being initialized
+line 39: semantic error: attribute '$t17.v' is used before being initialized
+line 44: semantic error: attribute '$t20.v' is used before being initialized
+line 1: warning: variable 'value' is declared but never used
+line 7: warning: variable 'unsafeRead' is declared but never used
+line 14: warning: variable 'n' is declared but never used
+line 17: warning: object 'bad' is declared but never used
+line 38: warning: variable 'unsafeNested' is declared but never used
+Syntax errors: 0
+Semantic errors: 7
+Quadruples (incomplete)
+(=, 9, -, value)
+(CLASS, Ordered, -, -)
+(FUNC, Ordered.get, -, -)
+(RETURN, value#4, -, -)
+(ENDFUNC, Ordered.get, -, -)
+(ENDCLASS, Ordered, -, -)
+(NEW, Ordered, -, $t1)
+(=, $t1, -, ordered)
+(CLASS, Cell, -, -)
+(ENDCLASS, Cell, -, -)
+(NEW, Cell, -, $t2)
+(=, $t2, -, global)
+(SETFIELD, global, Cell.v, 1)
+(FUNC, resetGlobal, -, -)
+(NEW, Cell, -, $t3)
+(=, $t3, -, global)
+(RETURN, 0, -, -)
+(ENDFUNC, resetGlobal, -, -)
+(CLASS, RunsFirst, -, -)
+(FUNC, RunsFirst.new, -, -)
+(GETFIELD, global, Cell.v, $t4)
+(=, $t4, -, n)
+(ENDFUNC, RunsFirst.new, -, -)
+(CALL, resetGlobal, 0, $t5)
+(=, $t5, -, marker)
+(ENDCLASS, RunsFirst, -, -)
+(NEW, Cell, -, $t6)
+(=, $t6, -, a)
+(NEW, Cell, -, $t7)
+(=, $t7, -, b)
+(=, a, -, copy)
+(=, true, -, flag)
+(JF, flag, -, $L1)
+(=, b, -, a)
+(LABEL, -, -, $L1)
+(SETFIELD, copy, Cell.v, 1)
+(FUNC, recursive, -, -)
+(FORMAL, again, -, -)
+(JF, again, -, $L2)
+(PARAM, false, -, -)
+(CALL, recursive, 1, $t8)
+(RETURN, $t8, -, -)
+(LABEL, -, -, $L2)
+(NEW, Cell, -, $t9)
+(RETURN, $t9, -, -)
+(ENDFUNC, recursive, -, -)
+(PARAM, true, -, -)
+(CALL, recursive, 1, $t10)
+(=, $t10, -, noValue)
+(CLASS, Container, -, -)
+(NEW, Cell, -, $t11)
+(=, $t11, -, item)
+(FUNC, Container.get, -, -)
+(GETFIELD, this, Container.item, $t12)
+(GETFIELD, $t12, Cell.v, $t13)
+(RETURN, $t13, -, -)
+(ENDFUNC, Container.get, -, -)
+(ENDCLASS, Container, -, -)
+(NEW, Container, -, $t14)
+(=, $t14, -, first)
+(NEW, Container, -, $t15)
+(=, $t15, -, second)
+(GETFIELD, first, Container.item, $t16)
+(SETFIELD, $t16, Cell.v, 1)
+(GETFIELD, second, Container.item, $t17)
+(CLASS, Wrapper, -, -)
+(FUNC, Wrapper.new, -, -)
+(FORMAL, c, -, -)
+(=, c, -, item#32)
+(ENDFUNC, Wrapper.new, -, -)
+(ENDCLASS, Wrapper, -, -)
+(NEW, Cell, -, $t18)
+(=, $t18, -, external)
+(NEW, Wrapper, -, $t19)
+(PARAM, $t19, -, -)
+(PARAM, external, -, -)
+(CALL, Wrapper.new, 2, -)
+(=, $t19, -, holder)
+(GETFIELD, holder, Wrapper.item, $t20)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 value variable int 0 1 1 0 0 0 -
+2 Ordered class - 0 2 1 0 0 1 -
+3 get method int 1 3 1 0 2 2 ()
+4 value attribute int 1 4 0 1 2 0 -
+5 ordered object Ordered 0 6 1 1 0 0 -
+6 unsafeRead variable int 0 7 0 0 0 0 -
+7 Cell class - 0 9 1 0 0 3 -
+8 v attribute int 3 9 1 1 7 0 -
+9 global object Cell 0 10 1 1 0 0 -
+10 resetGlobal function int 0 12 1 0 0 4 ()
+11 RunsFirst class - 0 13 1 0 0 5 -
+12 new constructor - 5 14 1 0 11 6 ()
+13 n variable int 6 14 1 0 0 0 -
+14 marker attribute int 5 15 1 0 11 0 -
+15 bad object RunsFirst 0 17 0 0 0 0 -
+16 a object Cell 0 19 1 1 0 0 -
+17 b object Cell 0 20 1 1 0 0 -
+18 copy object Cell 0 21 1 1 0 0 -
+19 flag variable bool 0 22 1 1 0 0 -
+20 recursive function Cell 0 27 1 0 0 7 (bool)
+21 again parameter bool 7 27 1 1 0 0 -
+22 noValue object Cell 0 31 1 1 0 0 -
+23 Container class - 0 34 1 0 0 8 -
+24 item attribute Cell 8 34 1 1 23 0 -
+25 get method int 8 34 1 0 23 9 ()
+26 first object Container 0 35 1 1 0 0 -
+27 second object Container 0 36 1 1 0 0 -
+28 unsafeNested variable int 0 38 0 0 0 0 -
+29 Wrapper class - 0 41 1 0 0 10 -
+30 new constructor - 10 41 1 0 29 11 (Cell)
+31 c parameter Cell 11 41 1 1 0 0 -
+32 item attribute Cell 10 41 1 1 29 0 -
+33 external object Cell 0 42 1 1 0 0 -
+34 holder object Wrapper 0 43 1 1 0 0 -

@@ -157,7 +157,7 @@ Every block, `if`, loop and `switch` that is still open sits on a **stack**, wit
 - A variable or object is definitely initialized at a join if every path reaching it writes the binding or it was already initialized. The compiler follows both outcomes of an unknown test and only the possible outcome of a known test. Each `if` arm starts with the same incoming state. An arm that returns does not reach the next statement (`conditional_init.txt`, `definite_init.txt`).
 - An unknown `while` or `for` test allows zero iterations. A `repeat` runs its body at least once. The compiler checks `continue` paths before the `until` test and `break` paths at the loop exit. Switch bodies account for direct entry and fall-through. A missing default leaves a possible unmatched path unless the cases cover the selector.
 - A `for` update cannot initialize the first iteration's body. If the update reads an unset variable, the compiler checks every path reaching the update, including `continue`. A path ending in `break` or `return` skips the update.
-- A `switch` requires a value, even with only a `default`. For a Boolean selector, `case true` and `case false` cover both values in either order. A reachable `break` can still lead to a missing return.
+- A `switch` requires a value, even with only a `default`. When a case expression invokes code, a variable selector is copied to a temporary before the call so later case tests continue to use the original selector value. For a Boolean selector, `case true` and `case false` cover both values in either order. A reachable `break` can still lead to a missing return.
 
 From `scopes.txt`:
 
