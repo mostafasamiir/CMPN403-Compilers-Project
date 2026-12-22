@@ -106,10 +106,53 @@ void add_binding(Symbol ***list, Symbol *symbol)
     *list = grown;
 }
 
+static MemberPath *member_paths;
+static const MemberPath opaque_path = {NULL, NULL, 0, NULL};
+
+const MemberPath *member_path(Symbol *member, const MemberPath *suffix)
+{
+    if (!member) return suffix;
+    if (suffix && (!suffix->member || suffix->depth >= 32)) return &opaque_path;
+    for (MemberPath *path = member_paths; path; path = path->allocated_next)
+        if (path->member == member && path->next == suffix) return path;
+    MemberPath *path = allocate(sizeof *path);
+    path->member = member;
+    path->next = suffix;
+    path->depth = suffix ? suffix->depth + 1 : 1;
+    path->allocated_next = member_paths;
+    member_paths = path;
+    return path;
+}
+
+const MemberPath *join_member_paths(const MemberPath *prefix, const MemberPath *suffix)
+{
+    if (!prefix) return suffix;
+    if (!prefix->member) return &opaque_path;
+    return member_path(prefix->member, join_member_paths(prefix->next, suffix));
+}
+
+const MemberPath *replace_path_member(const MemberPath *path, Symbol *old, Symbol *replacement)
+{
+    if (!path || !path->member) return path;
+    return member_path(path->member == old ? replacement : path->member,
+                       replace_path_member(path->next, old, replacement));
+}
+
+static bool same_paths(const MemberPath *a, const MemberPath *b)
+{
+    while (a && b) {
+        if (!a->member || !b->member) return a->member == b->member;
+        if (a->member->id != b->member->id) return false;
+        a = a->next;
+        b = b->next;
+    }
+    return !a && !b;
+}
+
 void add_field_effect(FieldEffect **effects, int parameter, Symbol *field)
 {
     for (FieldEffect *e = *effects; e; e = e->next)
-        if (!e->member && e->parameter == parameter && e->field == field) return;
+        if (!e->path && e->parameter == parameter && e->field == field) return;
     FieldEffect *e = allocate(sizeof *e);
     e->parameter = parameter;
     e->field = field;
@@ -120,7 +163,7 @@ void add_field_effect(FieldEffect **effects, int parameter, Symbol *field)
 void add_global_field_effect(FieldEffect **effects, Symbol *global, Symbol *field)
 {
     for (FieldEffect *e = *effects; e; e = e->next)
-        if (!e->member && e->global == global && e->field == field) return;
+        if (!e->path && e->global == global && e->field == field) return;
     FieldEffect *e = allocate(sizeof *e);
     e->parameter = -1;
     e->global = global;
@@ -129,14 +172,14 @@ void add_global_field_effect(FieldEffect **effects, Symbol *global, Symbol *fiel
     *effects = e;
 }
 
-void add_nested_field_effect(FieldEffect **effects, int parameter, Symbol *global, Symbol *member, Symbol *field)
+void add_nested_field_effect(FieldEffect **effects, int parameter, Symbol *global, const MemberPath *path, Symbol *field)
 {
     for (FieldEffect *e = *effects; e; e = e->next)
-        if (e->parameter == parameter && e->global == global && e->member == member && e->field == field) return;
+        if (e->parameter == parameter && e->global == global && e->path == path && e->field == field) return;
     FieldEffect *e = allocate(sizeof *e);
     e->parameter = parameter;
     e->global = global;
-    e->member = member;
+    e->path = path;
     e->field = field;
     e->next = *effects;
     *effects = e;
@@ -151,7 +194,7 @@ static bool same_writers(const int *a, const int *b)
 void add_parameter_read(FieldEffect **effects, int parameter, Symbol *field, const int *writers)
 {
     for (FieldEffect *e = *effects; e; e = e->next)
-        if (!e->member && !e->global && e->parameter == parameter && e->field == field
+        if (!e->path && !e->global && e->parameter == parameter && e->field == field
             && same_writers(e->prior_writers, writers)) return;
     FieldEffect *e = allocate(sizeof *e);
     e->parameter = parameter;
@@ -176,7 +219,7 @@ static bool same_effects(const FieldEffect *a, const FieldEffect *b)
 {
     while (a && b && a->parameter == b->parameter && a->field->id == b->field->id
            && ((!a->global && !b->global) || (a->global && b->global && a->global->id == b->global->id))
-           && ((!a->member && !b->member) || (a->member && b->member && a->member->id == b->member->id))
+           && same_paths(a->path, b->path)
            && same_writers(a->prior_writers, b->prior_writers)) {
         a = a->next;
         b = b->next;
@@ -190,8 +233,7 @@ static bool same_value(const ObjectValue *a, const ObjectValue *b)
         if (a->present != b->present || a->origin != b->origin || a->parameter != b->parameter
             || (a->origin == ORIGIN_NEW && !!a->allocation != !!b->allocation)
             || !((!a->global && !b->global) || (a->global && b->global && a->global->id == b->global->id))
-            || !((!a->source_member && !b->source_member)
-                || (a->source_member && b->source_member && a->source_member->id == b->source_member->id))
+            || !same_paths(a->source_path, b->source_path)
             || !same_bindings(a->fields, b->fields)) return false;
         a = a->next;
         b = b->next;
@@ -210,7 +252,9 @@ static bool same_global_values(const GlobalValue *a, const GlobalValue *b)
 
 static bool same_member_values(const MemberValue *a, const MemberValue *b)
 {
-    while (a && b && a->member->id == b->member->id && same_value(&a->value, &b->value)) {
+    while (a && b && a->member->id == b->member->id && a->parameter == b->parameter
+           && ((!a->global && !b->global) || (a->global && b->global && a->global->id == b->global->id))
+           && same_paths(a->prefix, b->prefix) && same_value(&a->value, &b->value)) {
         a = a->next;
         b = b->next;
     }
@@ -231,11 +275,17 @@ static void remap_bindings(Symbol **list)
     if (list) for (; *list; ++list) *list = current_binding(*list);
 }
 
+static const MemberPath *remap_path(const MemberPath *path)
+{
+    if (!path || !path->member) return path;
+    return member_path(current_binding(path->member), remap_path(path->next));
+}
+
 static void remap_value(ObjectValue *value)
 {
     for (; value; value = value->next) {
         value->global = current_binding(value->global);
-        value->source_member = current_binding(value->source_member);
+        value->source_path = remap_path(value->source_path);
         remap_bindings(value->fields);
     }
 }
@@ -278,13 +328,15 @@ bool finish_collection(void)
         remap_bindings(s->reads);
         remap_bindings(s->fields);
         for (FieldEffect *e = s->parameter_reads; e; e = e->next)
-            { e->field = current_binding(e->field); e->global = current_binding(e->global); e->member = current_binding(e->member); }
+            { e->field = current_binding(e->field); e->global = current_binding(e->global); e->path = remap_path(e->path); }
         for (FieldEffect *e = s->parameter_writes; e; e = e->next)
-            { e->field = current_binding(e->field); e->global = current_binding(e->global); e->member = current_binding(e->member); }
+            { e->field = current_binding(e->field); e->global = current_binding(e->global); e->path = remap_path(e->path); }
         remap_value(&s->returned);
         remap_value(&s->object_default);
         for (MemberValue *v = s->member_values; v; v = v->next) {
             v->member = current_binding(v->member);
+            v->global = current_binding(v->global);
+            v->prefix = remap_path(v->prefix);
             remap_value(&v->value);
         }
         for (GlobalValue *v = s->global_values; v; v = v->next) {
@@ -406,7 +458,7 @@ const Quad *nested_origin(const Quad *parent, Symbol *field)
     if (!parent) return NULL;
     bool fresh = !strcmp(parent->op, "NEW");
     bool external = !strcmp(parent->op, "FUNC") || !strcmp(parent->op, "FORMAL")
-        || !strcmp(parent->op, "GLOBAL");
+        || !strcmp(parent->op, "GLOBAL") || !strcmp(parent->op, "MEMBER");
     if (!external && (!fresh || !field->object_default.present
         || field->object_default.origin != ORIGIN_NEW || field->object_default.next)) return NULL;
     for (NestedOrigin *n = parent->nested_origins; n; n = n->next)
@@ -540,6 +592,11 @@ void print_report(FILE *out)
 
 void compiler_cleanup(void)
 {
+    while (member_paths) {
+        MemberPath *next = member_paths->allocated_next;
+        free(member_paths);
+        member_paths = next;
+    }
     discard_quads_since((QuadMark){0});
     if (last_symbol) last_symbol->next = prototypes;
     else symbols = prototypes;

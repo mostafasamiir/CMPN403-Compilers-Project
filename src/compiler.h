@@ -14,10 +14,19 @@ typedef struct Scope {
     struct Scope *parent;
 } Scope;
 
+/* Immutable member paths are interned for the lifetime of the parse.
+ * NULL denotes the receiver itself. A path with no member is opaque. */
+typedef struct MemberPath {
+    struct Symbol *member;
+    const struct MemberPath *next;
+    unsigned depth;
+    struct MemberPath *allocated_next;
+} MemberPath;
+
 typedef struct FieldEffect {
     int parameter;
     struct Symbol *global;
-    struct Symbol *member;
+    const MemberPath *path;
     struct Symbol *field;
     int *prior_writers;
     struct FieldEffect *next;
@@ -39,7 +48,7 @@ typedef struct ObjectValue {
     unsigned allocation;
     int parameter;
     struct Symbol *global;
-    struct Symbol *source_member;
+    const MemberPath *source_path;
     struct Symbol **fields;
     bool present;
     struct ObjectValue *next;
@@ -53,6 +62,9 @@ typedef struct GlobalValue {
 
 typedef struct MemberValue {
     struct Symbol *member;
+    int parameter;
+    struct Symbol *global;
+    const MemberPath *prefix;
     ObjectValue value;
     struct MemberValue *next;
 } MemberValue;
@@ -67,7 +79,8 @@ typedef struct ObjectTransfer {
     const char *place;
     const char *alias;
     struct Symbol *member;
-    struct Symbol *source_member;
+    const MemberPath *destination_prefix;
+    const MemberPath *source_path;
     struct Quad *origin;
     unsigned source_allocation;
     bool owns_origin;
@@ -126,7 +139,10 @@ extern bool collecting;
 bool finish_collection(void);
 void add_field_effect(FieldEffect **effects, int parameter, Symbol *field);
 void add_global_field_effect(FieldEffect **effects, Symbol *global, Symbol *field);
-void add_nested_field_effect(FieldEffect **effects, int parameter, Symbol *global, Symbol *member, Symbol *field);
+void add_nested_field_effect(FieldEffect **effects, int parameter, Symbol *global, const MemberPath *path, Symbol *field);
+const MemberPath *member_path(Symbol *member, const MemberPath *suffix);
+const MemberPath *join_member_paths(const MemberPath *prefix, const MemberPath *suffix);
+const MemberPath *replace_path_member(const MemberPath *path, Symbol *old, Symbol *replacement);
 void add_parameter_read(FieldEffect **effects, int parameter, Symbol *field, const int *writers);
 const Quad *global_object_origin(const char *place);
 unsigned new_allocation_id(void);
