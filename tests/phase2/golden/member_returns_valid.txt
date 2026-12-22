@@ -1,0 +1,49 @@
+int pending;
+function int readPending() { return pending; }
+if (false) then readPending();
+
+class Ordered {
+    int source = 1;
+    int result = get();
+    function int get() { return source; }
+}
+Ordered ordered = new Ordered();
+ordered.result++;
+
+class Cell { int value; }
+class Box {
+    Cell child = new Cell();
+    function Cell get() { return child; }
+}
+Box box = new Box();
+Cell alias = box.get();
+alias.value = 1;
+box.child.value++;
+function Cell viaParameter(Box p) { return p.get(); }
+Cell parameterAlias = viaParameter(box);
+parameterAlias.value++;
+function Cell viaGlobal() { return box.child; }
+Cell globalAlias = viaGlobal();
+globalAlias.value++;
+box.child.value++;
+
+Cell prior = box.get();
+box.child = new Cell();
+box.child.value = 2;
+prior.value++;
+box.child.value++;
+Box second = new Box();
+for (int i = 0; i < 1; second.get().value++) {
+    second.child.value = 1;
+    i++;
+}
+
+function correlated(bool choose) {
+    Cell left = new Cell();
+    Cell right = new Cell();
+    left.value = 1;
+    if (choose) then left = right;
+    if (choose) then left.value = 1;
+    left.value++;
+}
+correlated(true);

@@ -312,7 +312,7 @@ static const char *before_definition(const Quad *q, const char *place)
     bool rebound = false;
     for (ObjectTransfer *w = q->object_transfers; w; w = w->next) {
         if (w->member || strcmp(w->place, place)) continue;
-        if (!w->alias || (rebound && strcmp(source, w->alias))) return NULL;
+        if (!w->alias || w->source_member || (rebound && strcmp(source, w->alias))) return NULL;
         rebound = true;
         source = w->alias;
     }
@@ -406,10 +406,18 @@ static bool possibly_aliases(const Quad *entry, Flow flow, size_t point,
     return possible;
 }
 
-static const Quad **trace_instances(const Quad *entry, const char *place, size_t *count,
-                                    const Quad *instance, const Symbol *field, Symbol *member)
+static const Quad **trace_instances_for_predicate(const Quad *entry, const char *place, size_t *count,
+                                    const Quad *instance, const Symbol *field, Symbol *member,
+                                    const char *predicate, bool truth)
 {
     Flow flow = build_flow(entry, NULL, false);
+    if (predicate)
+        for (size_t i = 0; i < flow.count; ++i) {
+            Node *node = &flow.nodes[i];
+            if (!node->predicate || strcmp(node->predicate, predicate)) continue;
+            if (truth != node->inverted) node->target = flow.count + 1;
+            else node->next = false;
+        }
     mark_reachable(flow);
     const Quad **instances = NULL;
     *count = 0;
@@ -456,7 +464,24 @@ static const Quad **trace_instances(const Quad *entry, const char *place, size_t
                     for (Symbol **p = w->fields; *p; ++p)
                         if (*p == field) initialized = true;
                 if (initialized) continue;
-                if (w->alias) add_alias_state(&states, &n, i, w->alias, remaining);
+                if (w->alias && w->source_member && remaining) {
+                    /* Resolve the returned member at the call boundary
+                     * before following a further member selection. */
+                    const Quad *saved = analysis_point;
+                    const Quad *mark = i ? flow.nodes[i - 1].quad : entry;
+                    if (!mark || i >= flow.goal) add_instance(&instances, count, NULL);
+                    else {
+                        analysis_point = mark;
+                        size_t origins_count;
+                        const Quad **origins = trace_instances(entry, w->alias, &origins_count,
+                                                               NULL, NULL, w->source_member);
+                        analysis_point = saved;
+                        for (size_t k = 0; k < origins_count; ++k)
+                            add_origin(&instances, count, origins[k], remaining, field);
+                        free(origins);
+                    }
+                } else if (w->alias)
+                    add_alias_state(&states, &n, i, w->alias, w->source_member ? w->source_member : remaining);
                 else add_origin(&instances, count, w->origin, remaining, field);
             }
             if (rebound) continue;
@@ -475,6 +500,61 @@ static const Quad **trace_instances(const Quad *entry, const char *place, size_t
     }
     free(states);
     free_flow(flow);
+    return instances;
+}
+
+/* A stable Boolean binding has one value across repeated tests, even
+ * if unrelated objects are written between them. Try its two valuations
+ * separately. Limit the split to one binding to keep tracing bounded. */
+static const char *stable_alias_predicate(Flow flow)
+{
+    for (size_t i = 0; i < flow.count; ++i) {
+        const char *name = flow.nodes[i].predicate;
+        if (!name) continue;
+        Symbol *binding = NULL;
+        for (Symbol *s = first_symbol(); s; s = s->next)
+            if ((s->kind == VARIABLE || s->kind == PARAMETER || s->kind == CONSTANT)
+                && !strcmp(s->type, "bool") && !strcmp(symbol_place(s), name)) {
+                binding = s;
+                break;
+            }
+        if (!binding) continue;
+        size_t uses = 0;
+        bool stable = true;
+        for (size_t j = 0; j < flow.count; ++j) {
+            Node *node = &flow.nodes[j];
+            const Quad *q = node->quad;
+            if (node->predicate && !strcmp(node->predicate, name)) {
+                if (j < i) { stable = false; break; }
+                ++uses;
+            }
+            if (j >= i && ((node->target <= i && node->target <= j)
+                || (!binding->scope->parent && q->callee)
+                || (q->result && !strcmp(q->result, name) && strcmp(q->op, "SETFIELD")))) {
+                stable = false;
+                break;
+            }
+        }
+        if (stable && uses > 1) return name;
+    }
+    return NULL;
+}
+
+static const Quad **trace_instances(const Quad *entry, const char *place, size_t *count,
+                                    const Quad *instance, const Symbol *field, Symbol *member)
+{
+    Flow flow = build_flow(entry, NULL, false);
+    const char *predicate = stable_alias_predicate(flow);
+    free_flow(flow);
+    const Quad **instances = trace_instances_for_predicate(entry, place, count, instance, field,
+                                                            member, predicate, false);
+    if (predicate) {
+        size_t other_count;
+        const Quad **other = trace_instances_for_predicate(entry, place, &other_count, instance,
+                                                             field, member, predicate, true);
+        for (size_t i = 0; i < other_count; ++i) add_instance(&instances, count, other[i]);
+        free(other);
+    }
     return instances;
 }
 

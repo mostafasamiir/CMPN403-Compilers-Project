@@ -39,6 +39,7 @@ typedef struct ObjectValue {
     unsigned allocation;
     int parameter;
     struct Symbol *global;
+    struct Symbol *source_member;
     struct Symbol **fields;
     bool present;
     struct ObjectValue *next;
@@ -66,6 +67,7 @@ typedef struct ObjectTransfer {
     const char *place;
     const char *alias;
     struct Symbol *member;
+    struct Symbol *source_member;
     struct Quad *origin;
     unsigned source_allocation;
     bool owns_origin;
