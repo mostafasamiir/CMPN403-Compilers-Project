@@ -157,7 +157,7 @@ static void preserve_arguments(int count)
 
 bool require_global(Symbol *symbol)
 {
-    if (fn.active && !symbol->scope->parent && !can_fall_through(fn.entry)) return true;
+    if ((fn.active || !current_class) && !symbol->scope->parent && !can_fall_through(fn.entry)) return true;
     /* Earlier field initializers run before later fields and the constructor. */
     if (current_class && (!fn.active || fn.constructor) && current_class->initializes)
         for (Symbol **p = current_class->initializes; *p; ++p)
@@ -287,10 +287,18 @@ static bool nested_effect(FieldEffect **effects, const Quad *origin, Symbol *fie
 
 static bool check_field_read_with_aliases(const char *receiver, Symbol *field, int line, const int *extra_writers)
 {
-    if (field->kind != ATTRIBUTE || field->has_default) return true;
+    if (field->kind != ATTRIBUTE) return true;
+    bool implicit_receiver = !receiver || !strcmp(receiver, "this");
+    /* Methods may run during field initialization, before declarations
+     * that normally provide default values have executed. Preserve their
+     * receiver requirements even for fields with defaults. */
+    bool inspect_default = current_class && !fn.constructor
+        && (fn.active || implicit_receiver);
+    if (field->has_default && !inspect_default) return true;
     if (defer_step_field(receiver, field, line)) return true;
     if (fn.active && !can_fall_through(fn.entry)) return true;
-    if (!receiver || !strcmp(receiver, "this")) {
+    if (implicit_receiver) {
+        if (!fn.active && field->has_default && !field->prototype) return true;
         const Quad *entry = object_entry();
         if (entry && !binding_written(entry, entry, field, false)) {
             if (fn.constructor || !fn.active) {
@@ -307,6 +315,7 @@ static bool check_field_read_with_aliases(const char *receiver, Symbol *field, i
     for (size_t i = 0; i < count; ++i) {
         const Quad *instance = instances[i];
         if (!instance || instance->pending_object_result
+            || (field->has_default && instance != object_entry())
             || !instance_field_missing(object_entry(), receiver, instance, field)) continue;
         if (!strcmp(instance->op, "MEMBER")) {
             Symbol *owner = fn.symbol ? fn.symbol : current_class;
@@ -345,7 +354,7 @@ bool check_field_read(const char *receiver, Symbol *field, int line)
 
 static Symbol *live_field(Symbol *field)
 {
-    if (!field->prototype) return field;
+    if (!field->prototype || !field->owner) return field;
     Scope *root = current_scope();
     while (root->parent) root = root->parent;
     Symbol *cls = find_in_scope(root, field->owner->name);
@@ -530,6 +539,7 @@ static void record_object_values(Quad *call, const char *place, Symbol *member, 
         write->place = place;
         write->member = member;
         write->alias = value_alias(value, receiver, args);
+        write->source_member = value->source_member ? live_field(value->source_member) : NULL;
         if (!write->alias && value->origin == ORIGIN_NEW) {
             write->source_allocation = value->allocation;
             for (ObjectTransfer *other = call->object_transfers; other; other = other->next)
@@ -756,7 +766,8 @@ static void merge_value(ObjectValue *value, const ObjectValue *other)
     for (; other && other->present; other = other->next) {
         ObjectValue *part = value;
         while (part->present && (part->origin != other->origin
-               || part->parameter != other->parameter || part->global != other->global)) {
+               || part->parameter != other->parameter || part->global != other->global
+               || part->source_member != other->source_member)) {
             if (!part->next) {
                 part->next = calloc(1, sizeof *part->next);
                 if (!part->next) { fputs("Out of memory\n", stderr); exit(EXIT_FAILURE); }
@@ -796,17 +807,22 @@ static ObjectValue describe_value(const char *place, const Symbol *cls, Symbol *
         ObjectValue part = {0};
         part.present = true;
         if (instance) {
-            if (instance == object_entry()) part.origin = ORIGIN_THIS;
-            else if (!strcmp(instance->op, "GLOBAL")) {
+            const Quad *base = instance;
+            if (!strcmp(instance->op, "MEMBER")) {
+                base = instance->instance;
+                part.source_member = instance->written;
+            }
+            if (base == object_entry()) part.origin = ORIGIN_THIS;
+            else if (base && !strcmp(base->op, "GLOBAL")) {
                 part.origin = ORIGIN_GLOBAL;
-                part.global = instance->written;
-            } else if (!strcmp(instance->op, "FORMAL")) {
+                part.global = base->written;
+            } else if (base && !strcmp(base->op, "FORMAL")) {
                 part.origin = ORIGIN_PARAMETER;
-                part.parameter = instance->formal_index;
-            } else if (strcmp(instance->op, "MEMBER")) {
+                part.parameter = base->formal_index;
+            } else if (!part.source_member) {
                 part.origin = ORIGIN_NEW;
                 part.allocation = instance->allocation;
-            }
+            } else part.source_member = NULL;
             for (Symbol *s = first_symbol(); s; s = s->next)
                 if (s->kind == ATTRIBUTE && s->owner == cls
                     && (s->has_default || !member_field_missing(object_entry(), place, member, instance, s)))
@@ -1103,7 +1119,10 @@ static void remap_fields(Symbol **list, Symbol *prior, Symbol *field)
 
 static void remap_field_value(ObjectValue *value, Symbol *prior, Symbol *field)
 {
-    for (; value; value = value->next) remap_fields(value->fields, prior, field);
+    for (; value; value = value->next) {
+        if (value->source_member == prior) value->source_member = field;
+        remap_fields(value->fields, prior, field);
+    }
 }
 
 static void remap_member(Symbol *prior, Symbol *field)
@@ -1135,6 +1154,7 @@ static void remap_member(Symbol *prior, Symbol *field)
             if (w->field == prior) w->field = field;
         for (ObjectTransfer *w = q->object_transfers; w; w = w->next) {
             if (w->member == prior) w->member = field;
+            if (w->source_member == prior) w->source_member = field;
             remap_fields(w->fields, prior, field);
         }
     }
@@ -1151,6 +1171,7 @@ void note_attributes(void)
         /* A constant attribute stays a constant so that writes are rejected. */
         if (s->kind == CONSTANT) s->used = true;
         else s->kind = ATTRIBUTE;
+        if (!current_class) continue;
         remap_member(forward_attribute(current_class, s->name), s);
         if (s->class_type && s->has_default) {
             s->object_default = describe_object(symbol_place(s), s->class_type);

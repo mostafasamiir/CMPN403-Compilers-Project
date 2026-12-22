@@ -1,0 +1,50 @@
+class Duplicate {}
+class Duplicate {
+    Duplicate child;
+    function Duplicate get() { return child; }
+}
+
+class Ordered {
+    int result = outer();
+    function int outer() { return get(); }
+    function int get() { return source; }
+    int source = 1;
+}
+Ordered ordered = new Ordered();
+
+class Cell { int value; }
+class Box {
+    Cell child = new Cell();
+    function Cell get() { return child; }
+}
+Box box = new Box();
+Cell alias = box.get();
+alias.value++;
+function Cell viaParameter(Box p) { return p.get(); }
+Cell parameterAlias = viaParameter(box);
+parameterAlias.value++;
+function Cell viaGlobal() { return box.child; }
+Cell globalAlias = viaGlobal();
+globalAlias.value++;
+
+Cell prior = box.get();
+box.child = new Cell();
+box.child.value = 2;
+prior.value++;
+Box second = new Box();
+for (int i = 0; i < 1; second.get().value++) { i++; }
+
+int pending;
+function int readPending() { return pending; }
+if (true) then readPending();
+
+function changedGuard(bool choose) {
+    Cell left = new Cell();
+    Cell right = new Cell();
+    left.value = 1;
+    if (choose) then left = right;
+    choose = false;
+    if (choose) then left.value = 1;
+    left.value++;
+}
+changedGuard(true);

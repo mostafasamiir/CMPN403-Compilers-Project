@@ -190,6 +190,8 @@ static bool same_value(const ObjectValue *a, const ObjectValue *b)
         if (a->present != b->present || a->origin != b->origin || a->parameter != b->parameter
             || (a->origin == ORIGIN_NEW && !!a->allocation != !!b->allocation)
             || !((!a->global && !b->global) || (a->global && b->global && a->global->id == b->global->id))
+            || !((!a->source_member && !b->source_member)
+                || (a->source_member && b->source_member && a->source_member->id == b->source_member->id))
             || !same_bindings(a->fields, b->fields)) return false;
         a = a->next;
         b = b->next;
@@ -233,6 +235,7 @@ static void remap_value(ObjectValue *value)
 {
     for (; value; value = value->next) {
         value->global = current_binding(value->global);
+        value->source_member = current_binding(value->source_member);
         remap_bindings(value->fields);
     }
 }

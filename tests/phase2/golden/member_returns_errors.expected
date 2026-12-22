@@ -1,0 +1,137 @@
+line 2: semantic error: class 'Duplicate' is already declared in this scope
+line 4: semantic error: function 'get' can finish without returning Duplicate
+line 8: semantic error: attribute 'this.source' is used before being initialized
+line 22: semantic error: attribute 'alias.value' is used before being initialized
+line 25: semantic error: attribute 'parameterAlias.value' is used before being initialized
+line 28: semantic error: attribute 'globalAlias.value' is used before being initialized
+line 33: semantic error: attribute 'prior.value' is used before being initialized
+line 35: semantic error: attribute '$t16.value' is used before being initialized
+line 39: semantic error: call to 'readPending' requires initialized global 'pending'
+line 48: semantic error: attribute 'left.value' is used before being initialized
+line 13: warning: object 'ordered' is declared but never used
+Syntax errors: 0
+Semantic errors: 10
+Quadruples (incomplete)
+(CLASS, Duplicate, -, -)
+(ENDCLASS, Duplicate, -, -)
+(CLASS, Duplicate, -, -)
+(FUNC, get, -, -)
+(ENDFUNC, get, -, -)
+(ENDCLASS, Duplicate, -, -)
+(CLASS, Ordered, -, -)
+(FUNC, Ordered.outer, -, -)
+(PARAM, this, -, -)
+(CALL, Ordered.get, 1, $t1)
+(RETURN, $t1, -, -)
+(ENDFUNC, Ordered.outer, -, -)
+(FUNC, Ordered.get, -, -)
+(RETURN, source, -, -)
+(ENDFUNC, Ordered.get, -, -)
+(=, 1, -, source)
+(ENDCLASS, Ordered, -, -)
+(NEW, Ordered, -, $t2)
+(=, $t2, -, ordered)
+(CLASS, Cell, -, -)
+(ENDCLASS, Cell, -, -)
+(CLASS, Box, -, -)
+(NEW, Cell, -, $t3)
+(=, $t3, -, child#13)
+(FUNC, Box.get, -, -)
+(GETFIELD, this, Box.child, $t4)
+(RETURN, $t4, -, -)
+(ENDFUNC, Box.get, -, -)
+(ENDCLASS, Box, -, -)
+(NEW, Box, -, $t5)
+(=, $t5, -, box)
+(PARAM, box, -, -)
+(CALL, Box.get, 1, $t6)
+(=, $t6, -, alias)
+(FUNC, viaParameter, -, -)
+(FORMAL, p, -, -)
+(PARAM, p, -, -)
+(CALL, Box.get, 1, $t7)
+(RETURN, $t7, -, -)
+(ENDFUNC, viaParameter, -, -)
+(PARAM, box, -, -)
+(CALL, viaParameter, 1, $t8)
+(=, $t8, -, parameterAlias)
+(FUNC, viaGlobal, -, -)
+(GETFIELD, box, Box.child, $t9)
+(RETURN, $t9, -, -)
+(ENDFUNC, viaGlobal, -, -)
+(CALL, viaGlobal, 0, $t10)
+(=, $t10, -, globalAlias)
+(PARAM, box, -, -)
+(CALL, Box.get, 1, $t11)
+(=, $t11, -, prior)
+(NEW, Cell, -, $t12)
+(SETFIELD, box, Box.child, $t12)
+(GETFIELD, box, Box.child, $t13)
+(SETFIELD, $t13, Cell.value, 2)
+(NEW, Box, -, $t14)
+(=, $t14, -, second)
+(=, 0, -, i)
+(LABEL, -, -, $L1)
+(<, i, 1, $t15)
+(JF, $t15, -, $L4)
+(JMP, -, -, $L3)
+(LABEL, -, -, $L2)
+(JMP, -, -, $L1)
+(LABEL, -, -, $L3)
+(+, i, 1, i)
+(JMP, -, -, $L2)
+(LABEL, -, -, $L4)
+(FUNC, readPending, -, -)
+(RETURN, pending, -, -)
+(ENDFUNC, readPending, -, -)
+(JF, true, -, $L5)
+(LABEL, -, -, $L5)
+(FUNC, changedGuard, -, -)
+(FORMAL, choose, -, -)
+(NEW, Cell, -, $t19)
+(=, $t19, -, left)
+(NEW, Cell, -, $t20)
+(=, $t20, -, right)
+(SETFIELD, left, Cell.value, 1)
+(JF, choose, -, $L6)
+(=, right, -, left)
+(LABEL, -, -, $L6)
+(=, false, -, choose)
+(JF, choose, -, $L7)
+(SETFIELD, left, Cell.value, 1)
+(LABEL, -, -, $L7)
+(ENDFUNC, changedGuard, -, -)
+(PARAM, true, -, -)
+(CALL, changedGuard, 1, -)
+Symbol table
+ID Name Kind Type Scope Line Initialized Used Owner Members Signature
+1 Duplicate class - 0 1 1 0 0 1 -
+2 child attribute Duplicate 2 3 0 1 0 0 -
+3 get method Duplicate 2 4 1 0 0 3 ()
+4 Ordered class - 0 7 1 0 0 4 -
+5 result attribute int 4 8 0 0 4 0 -
+6 outer method int 4 9 1 0 4 5 ()
+7 get method int 4 10 1 0 4 6 ()
+8 source attribute int 4 11 1 1 4 0 -
+9 ordered object Ordered 0 13 1 0 0 0 -
+10 Cell class - 0 15 1 0 0 7 -
+11 value attribute int 7 15 1 1 10 0 -
+12 Box class - 0 16 1 0 0 8 -
+13 child attribute Cell 8 17 1 1 12 0 -
+14 get method Cell 8 18 1 0 12 9 ()
+15 box object Box 0 20 1 1 0 0 -
+16 alias object Cell 0 21 1 1 0 0 -
+17 viaParameter function Cell 0 23 1 0 0 10 (Box)
+18 p parameter Box 10 23 1 1 0 0 -
+19 parameterAlias object Cell 0 24 1 1 0 0 -
+20 viaGlobal function Cell 0 26 1 0 0 11 ()
+21 globalAlias object Cell 0 27 1 1 0 0 -
+22 prior object Cell 0 30 1 1 0 0 -
+23 second object Box 0 34 1 1 0 0 -
+24 i variable int 12 35 1 1 0 0 -
+25 pending variable int 0 37 0 1 0 0 -
+26 readPending function int 0 38 1 0 0 14 ()
+27 changedGuard function - 0 41 1 0 0 15 (bool)
+28 choose parameter bool 15 41 1 1 0 0 -
+29 left object Cell 15 42 1 1 0 0 -
+30 right object Cell 15 43 1 1 0 0 -

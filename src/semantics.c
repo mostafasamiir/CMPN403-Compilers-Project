@@ -151,6 +151,8 @@ Expr read_variable(const char *name, int line)
     }
     if (!note_read(s, line)) return failed_expr();
     if (s->kind == ATTRIBUTE && s->class_type) {
+        /* A duplicate class has no registered owner. Its diagnostic was emitted on entry. */
+        if (!s->owner) return failed_expr();
         FieldRef field = {this_expr(line), s, save_format("%s.%s", s->owner->name, s->name),
                           type_of_symbol(s), line};
         return field_load(field);
